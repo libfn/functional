@@ -1873,10 +1873,12 @@ TEST_CASE("and_then joins heterogeneous optional branches", "[and_then][optional
       return fn::overload{[&x](A) { return fn::optional<X &>{x}; }, [](B) { return fn::optional<Y>{Y{}}; }};
     };
     X x{};
-    auto r = In{fn::copack_for<A, B>{A{}}}.and_then(fnRef(x));
+    // a named source: a result holding a reference is bound from an lvalue owner only
+    In in{fn::copack_for<A, B>{A{}}};
+    auto r = in.and_then(fnRef(x));
     static_assert(std::is_same_v<decltype(r), fn::optional<fn::copack_for<X &, Y>>>);
     CHECK(r.value().get_ptr<X &>() == &x);
-    auto p = In{fn::copack_for<A, B>{A{}}} | fn::and_then(fnRef(x));
+    auto p = in | fn::and_then(fnRef(x));
     static_assert(std::is_same_v<decltype(p), fn::optional<fn::copack_for<X &, Y>>>);
     CHECK(p.value().get_ptr<X &>() == &x);
     static_assert([fnRef] {
@@ -1945,6 +1947,39 @@ TEST_CASE("and_then joins heterogeneous optional branches", "[and_then][optional
     // named source: VS 2022 misreads a mid-expression prvalue's empty-class union member
     constexpr In cs{fn::copack_for<A, B>{A{}}};
     static_assert(cs.and_then(fnSafe).value().has_value(std::in_place_type<Boom>));
+  }
+  SECTION("an rvalue owner gives and does not lend")
+  {
+    using O = fn::optional<fn::copack<int>>;
+    using OR = fn::optional<fn::copack<int &>>;
+    constexpr auto fnRef = [](int const &i) { return fn::optional<int const &>{i}; };
+    constexpr auto fnAlt
+        = [](int const &i) { return fn::optional<fn::copack<int const &>>{fn::copack<int const &>{i}}; };
+    constexpr auto fnOwned = [](int const &i) { return fn::optional<int>{i}; };
+
+    // over a copack, a result holding a reference is bound from an lvalue ...
+    static_assert(fn::applicable_and_then<decltype(fnRef), O &>);
+    static_assert(fn::applicable_and_then<decltype(fnRef), O const &>);
+    static_assert(fn::applicable_and_then<decltype(fnAlt), O &>);
+    // ... and refused from an rvalue, whose alternative expires with the call
+    static_assert(not fn::applicable_and_then<decltype(fnRef), O>);
+    static_assert(not fn::applicable_and_then<decltype(fnRef), O const>);
+    static_assert(not fn::applicable_and_then<decltype(fnAlt), O>);
+    // a reference alternative does not expire with the carrier; an owned result is given
+    static_assert(fn::applicable_and_then<decltype(fnRef), OR>);
+    static_assert(fn::applicable_and_then<decltype(fnOwned), O>);
+    // a plain value follows std::optional, which keeps the reference
+    static_assert(fn::applicable_and_then<decltype(fnRef), fn::optional<int>>);
+
+    O o{fn::copack<int>{1}};
+    auto r = o | fn::and_then(fnRef);
+    static_assert(std::is_same_v<decltype(r), fn::optional<int const &>>);
+    CHECK(&r.value() == o.value().get_ptr<int>());
+    CHECK(&o.and_then(fnRef).value() == o.value().get_ptr<int>());
+    static_assert([] {
+      O o{fn::copack<int>{1}};
+      return &o.and_then([](int const &i) { return fn::optional<int const &>{i}; }).value() == o.value().get_ptr<int>();
+    }());
   }
 }
 

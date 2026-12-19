@@ -240,6 +240,10 @@ template <typename T> struct _optional_base : ::pfn::detail::_optional_base<T, o
     using dispatch = ::fn::detail::_optional_and_then_dispatch<Fn, decltype(*FWD(self))>;
     using type = ::std::remove_cvref_t<typename dispatch::type>;
     static_assert(_is_some_optional<type &>);
+    // An owner that is an rvalue can give and cannot lend. Asked over a copack only: a plain value
+    // follows std::optional, which keeps a reference result bound from an rvalue.
+    static_assert((not _some_copack<T>) || ::fn::detail::_admissible_bind<Fn, decltype(*FWD(self))>,
+                  "a result holding a reference must not be bound from an alternative which expires with the call");
     if (self.has_value()) {
       if constexpr (::fn::detail::_is_hetero_join<dispatch>)
         // heterogeneous optional branches: the join announced `type`, every branch converts into

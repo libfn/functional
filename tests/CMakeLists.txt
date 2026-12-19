@@ -172,6 +172,7 @@ set(TESTS_FN_REJECT_SOURCES
     fn/reject/expected_transform.cpp
     fn/reject/just_deduction.cpp
     fn/reject/just_monadic.cpp
+    fn/reject/optional_and_then.cpp
     fn/reject/optional_transform.cpp
     fn/reject/pack_deduction.cpp
 )

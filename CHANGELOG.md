@@ -8,10 +8,13 @@ Design history of libfn, newest first. The living documents — [README.md](READ
 
 The rule cannot tell a reference into the payload from one to something which outlives it, and refuses both: bind from a named carrier, or return by value.
 
+`optional` over a plain value is not changed: it stays a superset of `std::optional`, which keeps a reference result bound from an rvalue, in `transform` and in `and_then`.
+
 It applies to:
 
 - `just`: the member, and pipeline `fn::and_then` with its crossings to `optional` and `expected`. Reject tests are in `tests/fn/reject/just_monadic.cpp`.
 - `choice`: the same, asked of each alternative. A reference alternative of an rvalue `choice` does not expire with it, so its branch may still return a reference. Reject tests are in `tests/fn/reject/choice_monadic.cpp`.
+- `optional` over a `copack`: the same, asked of each alternative. Reject tests are in `tests/fn/reject/optional_and_then.cpp`.
 
 ## `just` monadic members never fall back to another cv/ref overload — 31 October 2026
 

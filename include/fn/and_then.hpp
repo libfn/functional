@@ -86,6 +86,8 @@ concept applicable_and_then //
       }) || (some_optional<V> && requires(V &&v) {
         typename detail::_optional_and_then_dispatch<Fn, decltype(FWD(v).value())>::type;
         requires same_kind<V, typename detail::_optional_and_then_dispatch<Fn, decltype(FWD(v).value())>::type>;
+        requires(not some_copack<typename ::std::remove_cvref_t<V>::value_type>)
+                    || detail::_admissible_bind<Fn, decltype(FWD(v).value())>;
       }) || (some_just<V> && (not ::std::is_void_v<typename ::std::remove_cvref_t<V>::value_type>) && requires(V &&v) {
         // asked of the assert-free trait, never the member: over a copack payload a divergent
         // branch set must answer false here, where naming the member would trip select's
