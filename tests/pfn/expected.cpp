@@ -181,31 +181,35 @@ template <class O, bool Recover, bool Extension> void check_monadic_result_refer
   check_source.template operator()<O const &&>();
 }
 
+// MSVC 19.52 reports a closure type redefinition (C2011) when this check
+// is wrapped in a lambda inside check_monadic_prvalue.
+template <class O, bool Recover, bool Extension> constexpr bool run_monadic_prvalue()
+{
+  using R = std::conditional_t<Recover, expected<typename O::value_type, helper_immovable>,
+                               expected<helper_immovable, int>>;
+  static_assert(not std::is_copy_constructible_v<R> && not std::is_move_constructible_v<R>);
+  O source = [] {
+    if constexpr (Recover)
+      return O(unexpect, 5);
+    else
+      return O();
+  }();
+  auto fn = [](auto &&...) noexcept -> R { return make_monadic_result<Recover, R>(helper_list_t{}, 7); };
+  auto cfn = [](auto &&...) noexcept -> R const { return make_monadic_result<Recover, R>(helper_list_t{}, 9); };
+  static_assert(not Extension || noexcept(monadic_operation<Recover>(source, fn)));
+  static_assert(not Extension || noexcept(monadic_operation<Recover>(source, cfn)));
+  auto result = monadic_operation<Recover>(source, fn);
+  auto const_result = monadic_operation<Recover>(std::move(source), cfn);
+  if constexpr (Recover)
+    return not result && result.error().v == 7 && not const_result && const_result.error().v == 9;
+  else
+    return result && result->v == 7 && const_result && const_result->v == 9;
+}
+
 template <class O, bool Recover, bool Extension> void check_monadic_prvalue()
 {
-  constexpr auto check = [] {
-    using R = std::conditional_t<Recover, expected<typename O::value_type, helper_immovable>,
-                                 expected<helper_immovable, int>>;
-    static_assert(not std::is_copy_constructible_v<R> && not std::is_move_constructible_v<R>);
-    O source = [] {
-      if constexpr (Recover)
-        return O(unexpect, 5);
-      else
-        return O();
-    }();
-    auto fn = [](auto &&...) noexcept -> R { return make_monadic_result<Recover, R>(helper_list_t{}, 7); };
-    auto cfn = [](auto &&...) noexcept -> R const { return make_monadic_result<Recover, R>(helper_list_t{}, 9); };
-    static_assert(not Extension || noexcept(monadic_operation<Recover>(source, fn)));
-    static_assert(not Extension || noexcept(monadic_operation<Recover>(source, cfn)));
-    auto result = monadic_operation<Recover>(source, fn);
-    auto const_result = monadic_operation<Recover>(std::move(source), cfn);
-    if constexpr (Recover)
-      return not result && result.error().v == 7 && not const_result && const_result.error().v == 9;
-    else
-      return result && result->v == 7 && const_result && const_result->v == 9;
-  };
-  static_assert(check());
-  CHECK(check());
+  static_assert(run_monadic_prvalue<O, Recover, Extension>());
+  CHECK(run_monadic_prvalue<O, Recover, Extension>());
 }
 
 } // namespace
