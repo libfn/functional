@@ -389,7 +389,7 @@ Key principles of mapping:
 - A bare `copack` has a member `transform` to map across alternatives, but takes no pipeline functor (it's not a carrier).
 - Heterogeneous results inside `transform` or `transform_error` form a normalized `copack` (grading, Section 9).
 - Over a `copack` side, an lvalue-reference result enters as a reference alternative, as `optional`'s `transform` yields `optional<T&>`; any other reference result, including one to a `pack` or a `copack`, enters as its value. A reference result that could refer into an argument expiring with the call, such as an alternative of an rvalue `copack`, is ill-formed. As with `optional`'s `transform`, a reference into the callable's own state, such as a by-value capture of a temporary lambda, is not refused.
-- Over a plain side of `optional` or `just`, an lvalue-reference result `U&` yields `optional<U&>` or `just<U&>`, and a reference to a `pack` or a `copack` is refused. An rvalue `just` owning its payload also refuses `U&`: an owner that is an rvalue can give its payload and cannot lend it, since the payload expires with the carrier. `optional<T>` keeps the reference, as C++26 specifies.
+- Over a plain side of `optional` or `just`, an lvalue-reference result `U&` yields `optional<U&>` or `just<U&>`, and a reference to a `pack` or a `copack` is refused. An rvalue `just<T>` also refuses `U&`: unlike `just<T&>` it owns its payload, which expires with the carrier, so it can give the payload and cannot lend it. An rvalue `optional<T>` keeps the reference, as C++26 specifies, and the caller keeps the referent alive.
 - Applying `transform_error` to a carrier with no error side (such as `just` or `choice`) is ill-formed.
 - When a side is uninhabited (`copack<>`), transformation is well-formed but vacuous: the callback over `copack<>` is neither invoked nor instantiated. This applies to all of `optional<copack<>>`, `expected<copack<>, E>` and `expected<T, copack<>>`.
 - A `void` result is represented in a `copack` as `pack<>`. Over a plain side, only `expected` and `just` accept a `void` value result.
@@ -581,9 +581,16 @@ Because member `.and_then` cannot change carrier families (Section 3), its *Klei
 - Copack-valued inputs join heterogeneous successful branch types into a `copack`.
 - A branch returning `just<U&>` or `optional<U&>` contributes the reference alternative `U&`: branches returning `just<int&>` and `just<long>` join to `choice_for<int&, long>`.
 - Branch convergence preserves the exact type without duplicate union states: identical `just<U&>` branches keep `just<U&>`.
-- A result holding a reference — a reference payload, or a reference alternative of a `copack` on either side — is bound from a `just` or an `expected` only when that carrier is an lvalue or itself holds a reference; a `choice`, and an `optional` or `expected` over a `copack`, ask the same of each alternative. An `optional` over a plain value keeps such a result, as `std::optional` does. The payload of an rvalue carrier expires with the call, and a reference to something longer-lived is not told apart from one into it, so both are refused; bind from a named carrier, or return by value.
 - All-`void` branches join to `void`; in mixed void and non-void branches, `void` contributes `pack<>`.
 - Callback results returning bare values require `transform` rather than `and_then`.
+
+An rvalue carrier which owns its payload can give it and cannot lend it. A callback result *holds a reference* when its payload is `U&`, or when a `copack` on its value or error side has a reference alternative. `and_then`, member or pipeline, accepts such a result only where what the callback was handed outlives the call:
+
+- from an lvalue carrier;
+- from a `just<T&>` in any value category, since it owns nothing;
+- from a reference alternative of a `copack` payload, whatever the carrier's value category — each alternative is asked on its own.
+
+An rvalue `just`, `choice` or `expected`, and an rvalue `optional` over a `copack`, refuse it: the owned payload expires with the call. A reference to an object which outlives the call is not told apart from one into the payload, and is refused with it; bind from a named carrier, or return by value. An `optional` over a plain value is the exception: it keeps the result, as `std::optional` does, and the caller keeps the referent alive.
 
 The library formalizes this "same-kind" contract via the `fn::same_kind` concept, which lets generic templates probe whether two carrier types belong to the same monadic family with compatible error sides:
 
@@ -594,7 +601,7 @@ static_assert(fn::same_kind<fn::expected<int, IoError>, fn::expected<User, IoErr
 static_assert(!fn::same_kind<fn::expected<int, IoError>, fn::expected<User, Missing>>);
 ```
 
-Recovery with `or_else` invokes the callback on failure and preserves successful results. For `expected`, the callback receives the error; for `optional`, it takes no arguments. The error of an rvalue `expected` expires with the call as its value does, so the rule above for a result holding a reference applies to `or_else` too, and to a reference result of `recover` where the value side holds a reference. In graded recovery, successful value alternatives accumulate by union (Section 9).
+Recovery with `or_else` invokes the callback on failure and preserves successful results. For `expected`, the callback receives the error; for `optional`, it takes no arguments. An rvalue `expected` owns its error as it owns its value, so its `or_else` accepts a result holding a reference under the same rule as `and_then`. The callback of `optional`'s `or_else` is handed nothing, and the rule does not arise. In graded recovery, successful value alternatives accumulate by union (Section 9).
 
 ## 9. Graded composition
 
@@ -984,6 +991,7 @@ A reference of `libfn` operations, organized by channel and effect:
 - **Error-graded `and_then`**: Combines input and callback error alternatives by union of types.
 - **Value-graded `or_else`**: Similarly combines input and callback value alternatives.
 - **`filter` and `fail`**: Enter an existing short-circuit state; the carrier must already support the failure state.
+- **`recover` into a reference alternative**: Where the value side is a `copack` with a reference alternative, a reference result of `recover` becomes that alternative, so it is accepted from an lvalue `expected` only; the error of an rvalue one expires with the call (Section 8).
 - **Error-side operations** (such as `transform_error`, `or_else`, `recover`, and `inspect_error`): Require a carrier with an error or empty side. They are ill-formed on `just` and `choice`, and remain vacuously well-formed on `expected<T, copack<>>` (Section 10).
 
 ## 14. Laws as C++ equalities
@@ -1040,7 +1048,7 @@ The library respects C++ value mechanics:
 - Value categories (lvalue/rvalue) propagate strictly to callbacks.
 - Reference collapsing rules apply to carriers and their payloads.
 - Immovable and move-only payloads are supported in place.
-- Reference-bearing `pack<T&...>`, `copack<T&...>`, `optional<T&>` and `just<T&>` are supported. `optional<T&>`, `just<T&>`, the reference alternatives of `copack` and `choice`, `as_pack` with spelled element types, and `append(std::in_place_type<T&>, ...)` refuse to bind a reference to a temporary, as C++26 `optional<T&>` does; beyond that, lifetime management of non-owning references remains with the caller.
+- Reference-bearing `pack<T&...>`, `copack<T&...>`, `optional<T&>` and `just<T&>` are supported. `optional<T&>`, `just<T&>`, the reference alternatives of `copack` and `choice`, `as_pack` with spelled element types, and `append(std::in_place_type<T&>, ...)` refuse to bind a reference to a temporary, as C++26 `optional<T&>` does. Beyond that and the rvalue-carrier rules of Sections 5 and 8, lifetime management of non-owning references remains with the caller.
 - `pack` compares element-wise, supporting equality and three-way comparison.
 - For reference-bearing `pack<T&...>`, `copack`, `optional<T&>` and `just<T&>`, comparison applies to the referents.
 - When deducing argument types, `as_pack` preserves scalar lvalues **as references**.
@@ -1112,10 +1120,10 @@ Index:
 
 **3. Progressive Functional Composition (Sections 5–9)**
    * Once the data layers (payloads) and computational contexts (carriers) are defined, the document advances into composition:
-     * **Section 5 (Mapping)**: Covers functorial mapping (`transform`/`transform_error`).
+     * **Section 5 (Mapping)**: Covers functorial mapping (`transform`/`transform_error`), and which reference results it keeps.
      * **Section 6 (Conjunction - `operator&`)**: Multiplies values into `pack`s and unions errors into `copack`s.
      * **Section 7 (Disjunction - `operator|`)**: Unions values into `copack`s and multiplies errors into `pack`s.
-     * **Section 8 (Sequential Composition)**: Introduces Kleisli arrows, success binding with `and_then`, and recovery with `or_else`.
+     * **Section 8 (Sequential Composition)**: Introduces Kleisli arrows, success binding with `and_then`, and recovery with `or_else`, with the rule that an rvalue carrier gives and does not lend.
      * **Section 9 (Graded Expected)**: Explains how the type system derives exact error and value union grades during sequential binding.
 
 **4. Advanced Algebraic Crossings (Sections 10 & 11)**
