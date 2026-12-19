@@ -110,12 +110,21 @@ template <typename... Ts> consteval bool special_members_follow_elements()
   return ok;
 }
 
+// Asked in a substitution context, so that a refused initialization answers false
+template <typename P, typename Arg>
+concept braced = requires(Arg &&arg) { P{static_cast<Arg &&>(arg)}; };
+
+struct Base {};
+struct Derived : Base {};
+
 } // namespace
 
-// pack is an aggregate at every layer - the element holder, the implementation, and pack itself.
-// Everything above rests on that: brace initialization with elision, the structural type, and
-// special members composed from the elements' own. A constructor added anywhere in the stack would
-// change all of it in silence; these assertions fail instead.
+// pack is an aggregate at every layer but one - the holder of a value element, the implementation,
+// and pack itself. Everything above rests on that: brace initialization with elision, the
+// structural type, and special members composed from the elements' own. A constructor added
+// anywhere else in the stack would change all of it in silence; these assertions fail instead.
+// The holder of a reference element is the exception: its constructor refuses a temporary, and the
+// sections below hold it to changing nothing else.
 TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
 {
   using fn::pack;
@@ -123,7 +132,7 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
   SECTION("aggregates")
   {
     static_assert(std::is_aggregate_v<fn::detail::_element<0, int>>);
-    static_assert(std::is_aggregate_v<fn::detail::_element<1, int &>>);
+    static_assert(not std::is_aggregate_v<fn::detail::_element<1, int &>>);
     static_assert(std::is_aggregate_v<fn::detail::pack_impl<std::index_sequence<0, 1>, int, int &>>);
     static_assert(std::is_aggregate_v<pack<>>);
     static_assert(std::is_aggregate_v<pack<int, int &, int const, std::string>>);
@@ -136,6 +145,37 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
     constexpr pack<int, double> p{3, 0.5};
     static_assert(fn::get<0>(p) == 3);
     CHECK(fn::get<1>(p) == 0.5);
+  }
+
+  SECTION("reference element")
+  {
+    // a pack of references is initialized by the same braces, and stays structural
+    static_assert(std::is_aggregate_v<pack<int const &>>);
+    static_assert(std::is_trivially_copyable_v<pack<int &, long const &>>);
+    static constexpr int g = 1;
+    static_assert(&fn::get<0>(pack<int const &, int>{g, 2}) == &g);
+    static_assert(braced<pack<int const &>, int &>);
+    static_assert(braced<pack<int const &>, int const &>);
+    static_assert(braced<pack<Base &>, Derived &>);
+    static_assert(braced<pack<void (&)()>, void (&)()>);
+    // a temporary is refused: a prvalue, an xvalue, or the result of a conversion
+    static_assert(not braced<pack<int const &>, int>);
+    static_assert(not braced<pack<int const &>, int &&>);
+    static_assert(not braced<pack<int const &>, long &>);
+    static_assert(not braced<pack<int &>, int const &>); // would drop const
+    // a value element beside it is still initialized in place
+    struct Pinned final {
+      int i;
+      constexpr explicit Pinned(int x) : i(x) {}
+      Pinned(Pinned const &) = delete;
+    };
+    constexpr auto make = [] { return Pinned{7}; };
+    int x = 1;
+    pack<int &, Pinned> p{x, make()};
+    CHECK(&fn::get<0>(p) == &x);
+    CHECK(fn::get<1>(p).i == 7);
+    static_assert(pack<int const &, Pinned>{g, make()}.apply([](int const &r, Pinned const &v) { return r + v.i; })
+                  == 8);
   }
 
   SECTION("special members follow the elements")

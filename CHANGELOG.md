@@ -2,6 +2,21 @@
 
 Design history of libfn, newest first. The living documents — [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/) — describe only the present state of the design; when a decision makes an earlier idea obsolete, this file is where the transition is recorded and explained.
 
+## `pack` reference elements never bind to a temporary — 19 December 2026
+
+`pack<int const&>{42}` no longer compiles. The braces of a `pack` are aggregate initialization, which bound a reference element to a temporary without asking the library, and the result dangled once the full-expression ended. The entry of 25 October left that case outside the rule (#463); it is inside now, so every way of making a reference element refuses a temporary, an xvalue of the referent type included, as `optional<T&>` does.
+
+`pack` is still an aggregate. Only the holder of a reference element gained a constructor, with a deleted overload for a temporary; value elements are initialized in place as before, immovable ones included, and a `pack` remains a structural type.
+
+Two consequences:
+
+- A named `pack<int const&> p{42};` was valid, because the language extends the temporary's lifetime to that of `p`. It is refused with the rest: the refusal is decided on types, which cannot tell it from the dangling case.
+- A `pack` alternative constructed in place, as in `copack<pack<int const&>>{std::in_place_type<pack<int const&>>, 42}`, is initialized by the same braces and is refused too.
+
+`as_pack` with spelled element types is no longer the only safe spelling of a reference element, as the entry of 25 October on `as_copack` had it.
+
+Reject tests are in `tests/fn/reject/pack_reference.cpp`.
+
 ## An rvalue owner does not lend through `and_then` or `or_else` — 19 December 2026
 
 `and_then` on an rvalue carrier which owns its payload no longer accepts a callback result holding a reference: a `just<U&>` or `optional<U&>`, or a carrier with a reference alternative in a `copack` on its value or error side. The callback is handed a payload which expires with the call, so the reference dangled at its first use; `transform` on `just`, on `choice` and over a `copack` side already refused a reference result for the same reason, and a bind was the way around it. The rule is the one Steve Downey's draft for `std::expected<T&, E>` (D4280) states for a reference-holding sum: an owner that is an rvalue can give and cannot lend. An lvalue carrier lends as before, and so does a carrier which itself holds a reference, in every value category.

@@ -177,6 +177,7 @@ set(TESTS_FN_REJECT_SOURCES
     fn/reject/optional_and_then.cpp
     fn/reject/optional_transform.cpp
     fn/reject/pack_deduction.cpp
+    fn/reject/pack_reference.cpp
 )
 
 # Generate separate target for each individual test source
