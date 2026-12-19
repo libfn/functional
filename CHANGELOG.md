@@ -11,6 +11,7 @@ The rule cannot tell a reference into the payload from one to something which ou
 It applies to:
 
 - `just`: the member, and pipeline `fn::and_then` with its crossings to `optional` and `expected`. Reject tests are in `tests/fn/reject/just_monadic.cpp`.
+- `choice`: the same, asked of each alternative. A reference alternative of an rvalue `choice` does not expire with it, so its branch may still return a reference. Reject tests are in `tests/fn/reject/choice_monadic.cpp`.
 
 ## `just` monadic members never fall back to another cv/ref overload — 31 October 2026
 

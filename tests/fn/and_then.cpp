@@ -1750,6 +1750,34 @@ TEST_CASE("and_then joins heterogeneous expected branches", "[and_then][expected
     // an owned result is given
     static_assert(fn::applicable_and_then<decltype(fnOwned), J>);
 
+    // a choice asks each alternative: an owned one of an rvalue choice expires, a reference one
+    // does not
+    using C = fn::choice<int>;
+    using CM = fn::choice_for<int &, long>;
+    constexpr auto fnLent = fn::overload{[](int &i) { return fn::just<int &>{i}; }, //
+                                         [](long const &l) { return fn::just<long>{l}; }};
+    constexpr auto fnBoth = fn::overload{[](int &i) { return fn::just<int const &>{i}; }, //
+                                         [](long const &l) { return fn::just<long const &>{l}; }};
+    static_assert(fn::applicable_and_then<decltype(fnJust), C &>);
+    static_assert(fn::applicable_and_then<decltype(fnJust), C const &>);
+    static_assert(not fn::applicable_and_then<decltype(fnJust), C>);
+    static_assert(not fn::applicable_and_then<decltype(fnJust), C const>);
+    static_assert(fn::applicable_and_then_across<decltype(fnOpt), C &>);
+    static_assert(not fn::applicable_and_then_across<decltype(fnOpt), C>);
+    static_assert(fn::applicable_and_then<decltype(fnOwned), C>);
+    static_assert(std::is_same_v<decltype(std::declval<CM>() | fn::and_then(fnLent)), fn::choice_for<int &, long>>);
+    static_assert(std::is_same_v<decltype(std::declval<CM>().and_then(fnLent)), fn::choice_for<int &, long>>);
+    static_assert(fn::applicable_and_then<decltype(fnBoth), CM &>);
+    static_assert(not fn::applicable_and_then<decltype(fnBoth), CM>);
+
+    C c{1};
+    CHECK(&c.and_then(fnJust).value() == c.get_ptr<int>());
+    CHECK(&std::as_const(c).and_then(fnJust).value() == c.get_ptr<int>());
+    static_assert([] {
+      C c{1};
+      return &c.and_then([](int const &i) { return fn::just<int const &>{i}; }).value() == c.get_ptr<int>();
+    }());
+
     J j{1};
     auto r1 = j | fn::and_then(fnOpt);
     static_assert(std::is_same_v<decltype(r1), fn::optional<int const &>>);

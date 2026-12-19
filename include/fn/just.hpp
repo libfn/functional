@@ -1540,7 +1540,9 @@ template <typename... Ts> struct just<copack<Ts...>> {
    * Otherwise their payloads form a normalized choice: a returned choice contributes its
    * alternatives, an ordinary `just<T>` contributes `T`, and `just<void>` contributes `pack<>`.
    * Each alternative is handed over as by `transform`. Use `transform` for bare results and pipeline
-   * `fn::and_then` for supported transitions to another carrier family.
+   * `fn::and_then` for supported transitions to another carrier family. A branch result holding a
+   * reference is accepted only where its alternative does not expire with the call: from an lvalue
+   * carrier, or from a reference alternative.
    *
    * @param fn Callable applied on the active alternative; `fn::overload` fuses arms into one
    * @return The joined `just` of the branches' results
@@ -1573,6 +1575,8 @@ template <typename... Ts> struct just<copack<Ts...>> {
     static_assert(typelist_applicable<Fn, value_type &&>);
     static_assert(
         some_just<typename detail::_copack_apply_result<detail::_joining_superset_tag, Fn &&, value_type &&>::type>);
+    static_assert(detail::_admissible_bind<Fn &&, value_type &&>,
+                  "a result holding a reference must not be bound from an alternative which expires with the call");
     return detail::_join_just_apply<detail::_joining_superset_tag>(::std::move(v_), FWD(fn));
   }
 
@@ -1584,6 +1588,8 @@ template <typename... Ts> struct just<copack<Ts...>> {
     static_assert(
         some_just<
             typename detail::_copack_apply_result<detail::_joining_superset_tag, Fn &&, value_type const &&>::type>);
+    static_assert(detail::_admissible_bind<Fn &&, value_type const &&>,
+                  "a result holding a reference must not be bound from an alternative which expires with the call");
     return detail::_join_just_apply<detail::_joining_superset_tag>(::std::move(v_), FWD(fn));
   }
 
