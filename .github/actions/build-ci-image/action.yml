@@ -89,14 +89,14 @@ runs:
         context: "{{defaultContext}}:${{ inputs.context }}"
         file: ${{ inputs.file }}
         labels: ${{ steps.meta.outputs.labels }}
-        outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=true
+        outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=${{ inputs.push }}
         sbom: true
         provenance: mode=max
         push: ${{ inputs.push }}
         target: ${{ inputs.target }}
 
     - name: Export digest
-      if: ${{ inputs.push }}
+      if: ${{ inputs.push == 'true' }}
       shell: bash
       run: |
         mkdir -p /tmp/digests
@@ -104,7 +104,7 @@ runs:
         touch "/tmp/digests/${digest#sha256:}"
 
     - name: Upload digest
-      if: ${{ inputs.push }}
+      if: ${{ inputs.push == 'true' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: digests-${{ inputs.title }}-${{ env.PLATFORM_PAIR }}
