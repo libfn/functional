@@ -67,7 +67,7 @@ ENV CMAKE_BUILD_TYPE=Debug
 # ---- Build Catch2 with libstdc++ as `gcc` target ----
 
 FROM base AS gcc
-ARG CATCH_RELEASE=3.14.0
+ARG CATCH_RELEASE=3.16.1
 WORKDIR /work
 COPY build-catch.sh /work/build-catch.sh
 RUN set -ex ;\

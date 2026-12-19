@@ -26,7 +26,7 @@ env:
   # Also see https://learn.microsoft.com/en-gb/azure/container-registry/
   # and https://docs.docker.com/build/ci/github-actions/push-multi-registries/
   REGISTRY_IMAGE_ROOT: libfn.azurecr.io/ci-build
-  CATCH_RELEASE: 3.14.0
+  CATCH_RELEASE: 3.16.1
   BAZEL_RELEASE: 8.7.0
   NODE_RELEASE: 24
 
