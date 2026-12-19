@@ -46,14 +46,12 @@ jobs:
         configuration:
           - Debug
           - Release
-        # One row per lane. The cxx23 lane (-DVALIDATE_CXX23=ON) builds C++20 too;
-        # it is for compilers with solid C++23 support: gcc 15+, clang 21+.
+        # A cxxNN lane builds all C++ versions from C++20 through C++NN.
         compiler:
           - { image: "gcc:12",             mode: cxx20 }
           - { image: "gcc:13",             mode: cxx20 }
           - { image: "gcc:14",             mode: cxx20 }
           - { image: "gcc:15",             mode: cxx23 }
-          - { image: "gcc:16",             mode: cxx23 }
           - { image: "gcc:16",             mode: cxx26 }
           - { image: "clang:19",           mode: cxx20 }
           - { image: "clang:20",           mode: cxx20 }
@@ -69,7 +67,7 @@ jobs:
       run: |
         mkdir .build
         cd .build
-        cmake -DCMAKE_BUILD_TYPE=${{ matrix.configuration }} ${{ matrix.compiler.mode == 'cxx23' && '-DVALIDATE_CXX23=ON' || matrix.compiler.mode == 'cxx26' && '-DLIBFN_CXX26=ON -DVALIDATE_CXX26=ON' || '' }} ..
+        cmake -DCMAKE_BUILD_TYPE=${{ matrix.configuration }} ${{ matrix.compiler.mode == 'cxx23' && '-DVALIDATE_CXX23=ON' || matrix.compiler.mode == 'cxx26' && '-DVALIDATE_CXX23=ON -DLIBFN_CXX26=ON -DVALIDATE_CXX26=ON' || '' }} ..
         COMPILER=$( grep -iE "^CMAKE_CXX_COMPILER:FILEPATH=" CMakeCache.txt | sed -n 's/^[^=]*=//p' )
         FLAGS=$( grep -iE "^CMAKE_CXX_FLAGS(_${{ matrix.configuration }})?:STRING" CMakeCache.txt | sed -n 's/^[^=]*=//p' | tr '\n' ' ' )
         printf "C++ compiler path: %s\n" "$COMPILER"
