@@ -40,7 +40,7 @@ concurrency:
 jobs:
   generate_docs:
     runs-on: ${{ github.repository == 'libfn/functional' && 'warp-ubuntu-latest-arm64-2x' || 'ubuntu-latest' }}
-    container: libfn.azurecr.io/ci-docs:sha-95f599d
+    container: libfn.azurecr.io/ci-docs:sha-329048d
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:

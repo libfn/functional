@@ -40,7 +40,7 @@ jobs:
       fail-fast: false
       matrix:
         mode: [cxx20, cxx26]
-    container: libfn.azurecr.io/ci-build-gcc:16-sha-95f599d
+    container: libfn.azurecr.io/ci-build-gcc:16-sha-329048d
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
