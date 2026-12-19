@@ -89,11 +89,6 @@ foreach(mode 20 23 26)
         continue()
     endif()
 
-    # Current releases of MSVC only support C++20
-    if(MSVC AND NOT (mode EQUAL 20))
-        continue()
-    endif()
-
     foreach(source IN ITEMS ${TESTS_PFN_SOURCES})
         string(REGEX REPLACE "^(pfn)/(detail|)/?([^\.]+)\.cpp$" "\\1_\\2\\3" root_name ${source})
         set(target "tests_${root_name}_cxx${mode}")
@@ -182,11 +177,6 @@ foreach(mode 20 23 26)
     endif()
 
     if (NOT VALIDATE_CXX26 AND mode EQUAL 26)
-        continue()
-    endif()
-
-    # Current releases of MSVC only support C++20
-    if(MSVC AND NOT (mode EQUAL 20))
         continue()
     endif()
 

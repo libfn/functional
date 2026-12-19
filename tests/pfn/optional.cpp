@@ -170,23 +170,27 @@ template <class O, bool Extension> void check_and_then_result_references()
   check_source.template operator()<O const &&>();
 }
 
+// MSVC 19.52 reports a closure type redefinition (C2011) when this check
+// is wrapped in a lambda inside check_and_then_prvalue.
+template <class O, bool Extension> constexpr bool run_and_then_prvalue()
+{
+  int value = 1;
+  O source(value);
+  using R = optional<helper_immovable>;
+  static_assert(not std::is_copy_constructible_v<R> && not std::is_move_constructible_v<R>);
+  auto fn = [](auto &&) noexcept -> R { return R(std::in_place, helper_list_t{}, 7); };
+  auto cfn = [](auto &&) noexcept -> R const { return R(std::in_place, helper_list_t{}, 9); };
+  static_assert(not Extension || noexcept(source.and_then(fn)));
+  static_assert(not Extension || noexcept(source.and_then(cfn)));
+  auto result = source.and_then(fn);
+  auto const_result = std::move(source).and_then(cfn);
+  return result && result->v == 7 && const_result && const_result->v == 9;
+}
+
 template <class O, bool Extension> void check_and_then_prvalue()
 {
-  constexpr auto check = [] {
-    int value = 1;
-    O source(value);
-    using R = optional<helper_immovable>;
-    static_assert(not std::is_copy_constructible_v<R> && not std::is_move_constructible_v<R>);
-    auto fn = [](auto &&) noexcept -> R { return R(std::in_place, helper_list_t{}, 7); };
-    auto cfn = [](auto &&) noexcept -> R const { return R(std::in_place, helper_list_t{}, 9); };
-    static_assert(not Extension || noexcept(source.and_then(fn)));
-    static_assert(not Extension || noexcept(source.and_then(cfn)));
-    auto result = source.and_then(fn);
-    auto const_result = std::move(source).and_then(cfn);
-    return result && result->v == 7 && const_result && const_result->v == 9;
-  };
-  static_assert(check());
-  CHECK(check());
+  static_assert(run_and_then_prvalue<O, Extension>());
+  CHECK(run_and_then_prvalue<O, Extension>());
 }
 
 } // namespace

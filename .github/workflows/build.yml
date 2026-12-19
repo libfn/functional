@@ -36,56 +36,30 @@ on:
 
 jobs:
   linux:
+    name: linux (${{ matrix.compiler.mode }}, ${{ matrix.configuration }}, ${{ matrix.compiler.image }})
     if: github.event.pull_request.draft != true
     timeout-minutes: 30
     runs-on: ${{ github.repository == 'libfn/functional' && 'warp-ubuntu-latest-arm64-2x' || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
-        mode:
-          - cxx20
         configuration:
           - Debug
           - Release
+        # A cxxNN lane builds all C++ versions from C++20 through C++NN.
         compiler:
-          - "gcc:12"
-          - "gcc:13"
-          - "gcc:14"
-          - "gcc:15"
-          - "gcc:16"
-          - "clang:19"
-          - "clang:20"
-          - "clang:21"
-          - "clang:22"
-          - "clang-libstdcxx:21"
-          - "clang-libstdcxx:22"
-        exclude:
-          # These run the C++23 lane below, which builds C++20 too, so skip
-          # their standalone C++20 job rather than build C++20 twice.
-          - { mode: cxx20, compiler: "gcc:15" }
-          - { mode: cxx20, compiler: "gcc:16" }
-          - { mode: cxx20, compiler: "clang:21" }
-          - { mode: cxx20, compiler: "clang:22" }
-          - { mode: cxx20, compiler: "clang-libstdcxx:21" }
-          - { mode: cxx20, compiler: "clang-libstdcxx:22" }
-        include:
-          # C++23 validation lane (-DVALIDATE_CXX23=ON), restricted to a small
-          # set of compilers with solid C++23 support: gcc 15+, clang 21+.
-          - { mode: cxx23, configuration: Debug,   compiler: "gcc:15" }
-          - { mode: cxx23, configuration: Release, compiler: "gcc:15" }
-          - { mode: cxx23, configuration: Debug,   compiler: "gcc:16" }
-          - { mode: cxx23, configuration: Release, compiler: "gcc:16" }
-          - { mode: cxx23, configuration: Debug,   compiler: "clang:21" }
-          - { mode: cxx23, configuration: Release, compiler: "clang:21" }
-          - { mode: cxx23, configuration: Debug,   compiler: "clang:22" }
-          - { mode: cxx23, configuration: Release, compiler: "clang:22" }
-          - { mode: cxx23, configuration: Debug,   compiler: "clang-libstdcxx:21" }
-          - { mode: cxx23, configuration: Release, compiler: "clang-libstdcxx:21" }
-          - { mode: cxx23, configuration: Debug,   compiler: "clang-libstdcxx:22" }
-          - { mode: cxx23, configuration: Release, compiler: "clang-libstdcxx:22" }
-          - { mode: cxx26, configuration: Debug,   compiler: "gcc:16" }
-          - { mode: cxx26, configuration: Release, compiler: "gcc:16" }
-    container: libfn.azurecr.io/ci-build-${{ matrix.compiler }}-sha-95f599d
+          - { image: "gcc:12",             mode: cxx20 }
+          - { image: "gcc:13",             mode: cxx20 }
+          - { image: "gcc:14",             mode: cxx20 }
+          - { image: "gcc:15",             mode: cxx23 }
+          - { image: "gcc:16",             mode: cxx26 }
+          - { image: "clang:19",           mode: cxx20 }
+          - { image: "clang:20",           mode: cxx20 }
+          - { image: "clang:21",           mode: cxx23 }
+          - { image: "clang:22",           mode: cxx23 }
+          - { image: "clang-libstdcxx:21", mode: cxx23 }
+          - { image: "clang-libstdcxx:22", mode: cxx23 }
+    container: libfn.azurecr.io/ci-build-${{ matrix.compiler.image }}-sha-95f599d
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -93,7 +67,7 @@ jobs:
       run: |
         mkdir .build
         cd .build
-        cmake -DCMAKE_BUILD_TYPE=${{ matrix.configuration }} ${{ matrix.mode == 'cxx23' && '-DVALIDATE_CXX23=ON' || matrix.mode == 'cxx26' && '-DLIBFN_CXX26=ON -DVALIDATE_CXX26=ON' || '' }} ..
+        cmake -DCMAKE_BUILD_TYPE=${{ matrix.configuration }} ${{ matrix.compiler.mode == 'cxx23' && '-DVALIDATE_CXX23=ON' || matrix.compiler.mode == 'cxx26' && '-DVALIDATE_CXX23=ON -DLIBFN_CXX26=ON -DVALIDATE_CXX26=ON' || '' }} ..
         COMPILER=$( grep -iE "^CMAKE_CXX_COMPILER:FILEPATH=" CMakeCache.txt | sed -n 's/^[^=]*=//p' )
         FLAGS=$( grep -iE "^CMAKE_CXX_FLAGS(_${{ matrix.configuration }})?:STRING" CMakeCache.txt | sed -n 's/^[^=]*=//p' | tr '\n' ' ' )
         printf "C++ compiler path: %s\n" "$COMPILER"
@@ -107,6 +81,7 @@ jobs:
         ctest --output-on-failure
 
   macos:
+    name: macos (${{ matrix.compiler.mode }}, ${{ matrix.configuration }}, ${{ matrix.compiler.name }}, ${{ matrix.compiler.osver }}${{ matrix.compiler.release && format(', {0}', matrix.compiler.release) || '' }})
     if: github.event.pull_request.draft != true
     timeout-minutes: 30
     runs-on: ${{ github.repository == 'libfn/functional' && format('warp-macos-{0}-arm64-6x', matrix.compiler.osver) || format('macos-{0}', matrix.compiler.osver) }}
@@ -120,39 +95,22 @@ jobs:
       max-parallel: 10
       fail-fast: false
       matrix:
-        mode:
-          - cxx20
         configuration:
           - Debug
           - Release
+        # One row per lane. The cxx23 lane (-DVALIDATE_CXX23=ON) builds C++20 too.
         compiler:
           - name: appleclang
             osver: 26
+            mode: cxx23
           - name: clang
             osver: 26
             release: 21
+            mode: cxx20
           - name: gcc
             osver: 26
             release: 15
-        exclude:
-          # appleclang-26 runs the C++23 lane below, which builds C++20 too, so
-          # skip its standalone C++20 job rather than build C++20 twice.
-          - mode: cxx20
-            compiler:
-              name: appleclang
-              osver: 26
-        include:
-          # C++23 validation lane (-DVALIDATE_CXX23=ON): appleclang on macOS 26.
-          - mode: cxx23
-            configuration: Debug
-            compiler:
-              name: appleclang
-              osver: 26
-          - mode: cxx23
-            configuration: Release
-            compiler:
-              name: appleclang
-              osver: 26
+            mode: cxx20
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -183,7 +141,7 @@ jobs:
           CC="$(brew --prefix gcc@${{ matrix.compiler.release }})/bin/gcc-${{ matrix.compiler.release }}"
           export CXX CC
         fi
-        cmake -DCMAKE_BUILD_TYPE=${{ matrix.configuration }} ${{ matrix.mode == 'cxx23' && '-DVALIDATE_CXX23=ON' || '' }} ..
+        cmake -DCMAKE_BUILD_TYPE=${{ matrix.configuration }} ${{ matrix.compiler.mode == 'cxx23' && '-DVALIDATE_CXX23=ON' || '' }} ..
         COMPILER=$( grep -iE "^CMAKE_CXX_COMPILER:FILEPATH=" CMakeCache.txt | sed -n 's/^[^=]*=//p' )
         FLAGS=$( grep -iE "^CMAKE_CXX_FLAGS(_${{ matrix.configuration }})?:STRING" CMakeCache.txt | sed -n 's/^[^=]*=//p' | tr '\n' ' ' )
         printf "C++ compiler path: %s\n" "$COMPILER"
@@ -197,25 +155,28 @@ jobs:
         ctest --output-on-failure
 
   windows:
+    name: windows (${{ matrix.vs.mode }}, ${{ matrix.configuration }}, ${{ matrix.vs.generator }})
     if: github.event.pull_request.draft != true
     timeout-minutes: 30
     runs-on: ${{ github.repository == 'libfn/functional' && matrix.vs.warp || matrix.vs.runner }}
     strategy:
       fail-fast: false
       matrix:
-        mode:
-          - cxx20
         configuration:
           - Debug
           - Release
+        # One row per lane. The cxx23 lane (-DVALIDATE_CXX23=ON) builds C++20 too.
         vs:
           # Use explicit image labels to keep coverage of both Visual Studio versions.
           - generator: "Visual Studio 17 2022"
             runner: "windows-2022"
             warp: "warp-windows-2022-x64-8x"
+            mode: cxx20
+          # CMake requires MSVC 19.52 or later for VALIDATE_CXX23.
           - generator: "Visual Studio 18 2026"
             runner: "windows-2025-vs2026"
             warp: "warp-windows-2025-vs2026-x64-8x"
+            mode: cxx23
 
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -225,7 +186,8 @@ jobs:
       run: |
         mkdir .build
         cd .build
-        cmake -G "${{ matrix.vs.generator }}" -A x64 ..
+        cmake --version
+        cmake -G "${{ matrix.vs.generator }}" -A x64 ${{ matrix.vs.mode == 'cxx23' && '-DVALIDATE_CXX23=ON' || '' }} ..
         LINKER=$( grep -iE "^CMAKE_LINKER:FILEPATH=" CMakeCache.txt | sed -n 's/^[^=]*=//p' )
         FLAGS=$( grep -iE "^CMAKE_CXX_FLAGS(_${{ matrix.configuration }})?:STRING" CMakeCache.txt | sed -n 's/^[^=]*=//p' | tr '\n' ' ' )
         printf "C++ linker path: %s\n" "$LINKER"

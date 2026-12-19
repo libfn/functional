@@ -93,7 +93,7 @@ ENV CC=/usr/bin/gcc
 ENV CXX=/usr/bin/g++
 ENV CMAKE_GENERATOR=Ninja
 ENV CMAKE_BUILD_TYPE=Debug
-ARG CATCH_RELEASE=3.14.0
+ARG CATCH_RELEASE=3.16.1
 COPY build-catch.sh /work/build-catch.sh
 RUN set -ex ;\
     bash /work/build-catch.sh ;\

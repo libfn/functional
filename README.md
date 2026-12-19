@@ -167,28 +167,15 @@ The CMake targets supplied by vcpkg, Nix, `FetchContent` and `add_subdirectory` 
 
 * Select C++20 or newer: `-std=c++20` with GCC or Clang, or `/std:c++20` with MSVC.
 * With Clang and Apple Clang, use `-Wno-missing-braces` to suppress warnings about the intentional brace elision in `fn::pack` initialization.
-* With MSVC, use `/permissive-` and `/D_HAS_CXX23=1` (see the [compatibility note](#msvc-compatibility-note) below).
+* With MSVC, use `/permissive-`.
 
 In Bazel, pass compiler options through `--cxxopt`, for example `--cxxopt=-std=c++20`. The shared compiler options are defined in [cmake/CompilationOptions.cmake](cmake/CompilationOptions.cmake).
 
 #### MSVC compatibility note
 
-In MSVC's C++20 mode, `<exception>` includes `<eh.h>`, which declares a global function named `unexpected`. With `using namespace pfn`, an unqualified use of `unexpected` is ambiguous, so the following code fails to compile:
+In C++20 mode, MSVC's `<exception>` includes `<eh.h>`, which declares the global function `::unexpected`. After `using namespace pfn;` or `using namespace fn;`, the unqualified name `unexpected` can refer to both the function and the class template.
 
-```cpp
-#include <pfn/expected.hpp>
-
-using namespace pfn;
-
-int main() {
-  return unexpected(20) == unexpected(19);
-}
-```
-
-To suppress the legacy declaration, use one of these options:
-
-* Select `/std:c++latest` or, where supported, [`/std:c++23preview`](https://learn.microsoft.com/en-us/cpp/build/reference/std-specify-language-standard-version). With CMake, use `-DCMAKE_CXX_STANDARD=23` to select C++23 mode.
-* To keep C++20 mode, define `_HAS_CXX23=1` for the project. The CMake targets and Conan recipe provide this definition automatically.
+Use `pfn::unexpected` or `fn::unexpected` to avoid the ambiguity. To keep the shorter name, put `using pfn::unexpected;` inside a function or a namespace of your own. In C++23 mode, `<eh.h>` omits the global declaration.
 
 ### Local install
 
