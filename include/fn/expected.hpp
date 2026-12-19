@@ -453,6 +453,9 @@ template <typename T, typename E> struct _expected_base : ::pfn::detail::_expect
   {
     using dispatch = ::fn::detail::_or_else_dispatch<T, Fn, decltype(_pfn_base::_error(FWD(self)))>;
     using type = typename dispatch::type;
+    // An owner that is an rvalue can give and cannot lend
+    static_assert(::fn::detail::_admissible_bind<Fn, decltype(_pfn_base::_error(FWD(self)))>,
+                  "a result holding a reference must not be bound from an error which expires with the call");
     if constexpr (::fn::detail::_is_hetero_join<dispatch>) {
       if (self.has_value()) {
         if constexpr (::std::is_void_v<T>)

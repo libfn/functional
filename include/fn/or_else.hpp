@@ -99,12 +99,14 @@ concept applicable_or_else //
                                            decltype(FWD(v).error())>::type;
         requires same_value_kind<V, typename detail::_or_else_dispatch<typename ::std::remove_cvref_t<V>::value_type,
                                                                        Fn, decltype(FWD(v).error())>::type>;
+        requires detail::_admissible_bind<Fn, decltype(FWD(v).error())>;
       }) || (some_expected<V> //
          && some_copack<typename ::std::remove_cvref_t<V>::value_type> && requires(V &&v) {
         typename detail::_or_else_dispatch<typename ::std::remove_cvref_t<V>::value_type, Fn,
                                            decltype(FWD(v).error())>::type;
         requires some_expected<typename detail::_or_else_dispatch<typename ::std::remove_cvref_t<V>::value_type, Fn,
                                                                   decltype(FWD(v).error())>::type>;
+        requires detail::_admissible_bind<Fn, decltype(FWD(v).error())>;
       }) || (some_optional<V> && requires(Fn &&fn) {
         {
           ::fn::apply(FWD(fn))
@@ -139,6 +141,7 @@ concept applicable_or_else_across //
        })) || (some_expected<V> && (not some_identity<V>) && (not applicable_or_else<Fn, V>) && requires(V &&v) {
         typename detail::_or_else_to_optional<typename ::std::remove_cvref_t<V>::value_type, Fn,
                                               decltype(FWD(v).error())>::type;
+        requires detail::_admissible_bind<Fn, decltype(FWD(v).error())>;
       } && (empty_copack<typename ::std::remove_cvref_t<V>::value_type> || (::std::is_void_v<typename ::std::remove_cvref_t<V>::value_type> && requires(V &&v) {
                  requires ::std::is_constructible_v<
                      typename detail::_or_else_to_optional<void, Fn, decltype(FWD(v).error())>::type, ::std::in_place_t,

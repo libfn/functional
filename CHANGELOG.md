@@ -2,7 +2,7 @@
 
 Design history of libfn, newest first. The living documents — [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/) — describe only the present state of the design; when a decision makes an earlier idea obsolete, this file is where the transition is recorded and explained.
 
-## An rvalue owner does not lend through `and_then` — 19 December 2026
+## An rvalue owner does not lend through `and_then` or `or_else` — 19 December 2026
 
 `and_then` on an rvalue carrier which owns its payload no longer accepts a callback result holding a reference: a `just<U&>` or `optional<U&>`, or a carrier with a reference alternative in a `copack` on its value or error side. The callback is handed a payload which expires with the call, so the reference dangled at its first use; `transform` already refused a reference result for the same reason, and a bind was the way around it. The rule is the one Steve Downey's draft for `std::expected<T&, E>` (D4280) states for a reference-holding sum: an owner that is an rvalue can give and cannot lend. An lvalue carrier lends as before, and so does a carrier which itself holds a reference, in every value category.
 
@@ -16,6 +16,7 @@ It applies to:
 - `choice`: the same, asked of each alternative. A reference alternative of an rvalue `choice` does not expire with it, so its branch may still return a reference. Reject tests are in `tests/fn/reject/choice_monadic.cpp`.
 - `optional` over a `copack`: the same, asked of each alternative. Reject tests are in `tests/fn/reject/optional_and_then.cpp`.
 - `expected`: a result holding a reference alternative on its value side or its error side, and the identity `expected`'s crossings to `just` and `optional`. Reject tests are in `tests/fn/reject/expected_and_then.cpp`.
+- `expected::or_else`, whose callback is handed the error: the same rule for the error of an rvalue `expected`, including the crossing to `optional`. Reject tests are in `tests/fn/reject/expected_or_else.cpp`.
 
 ## `just` monadic members never fall back to another cv/ref overload — 31 October 2026
 
