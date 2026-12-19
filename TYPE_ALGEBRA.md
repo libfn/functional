@@ -594,7 +594,7 @@ static_assert(fn::same_kind<fn::expected<int, IoError>, fn::expected<User, IoErr
 static_assert(!fn::same_kind<fn::expected<int, IoError>, fn::expected<User, Missing>>);
 ```
 
-Recovery with `or_else` invokes the callback on failure and preserves successful results. For `expected`, the callback receives the error; for `optional`, it takes no arguments. The error of an rvalue `expected` expires with the call as its value does, so the rule above for a result holding a reference applies to `or_else` too. In graded recovery, successful value alternatives accumulate by union (Section 9).
+Recovery with `or_else` invokes the callback on failure and preserves successful results. For `expected`, the callback receives the error; for `optional`, it takes no arguments. The error of an rvalue `expected` expires with the call as its value does, so the rule above for a result holding a reference applies to `or_else` too, and to a reference result of `recover` where the value side holds a reference. In graded recovery, successful value alternatives accumulate by union (Section 9).
 
 ## 9. Graded composition
 

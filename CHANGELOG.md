@@ -17,6 +17,7 @@ It applies to:
 - `optional` over a `copack`: the same, asked of each alternative. Reject tests are in `tests/fn/reject/optional_and_then.cpp`.
 - `expected`: a result holding a reference alternative on its value side or its error side, and the identity `expected`'s crossings to `just` and `optional`. Reject tests are in `tests/fn/reject/expected_and_then.cpp`.
 - `expected::or_else`, whose callback is handed the error: the same rule for the error of an rvalue `expected`, including the crossing to `optional`. Reject tests are in `tests/fn/reject/expected_or_else.cpp`.
+- `fn::recover` on an `expected` whose value side holds a reference alternative: a reference result must not be made from the error of an rvalue `expected`.
 
 ## `just` monadic members never fall back to another cv/ref overload — 31 October 2026
 

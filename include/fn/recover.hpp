@@ -38,6 +38,11 @@ concept applicable_recover //
         requires ::std::is_constructible_v<::std::remove_cvref_t<V>, ::std::in_place_t,
                                            decltype(::fn::apply(FWD(fn), FWD(v).error()))>;
         requires detail::_relocatable_value<V>;
+        // An owner that is an rvalue can give and cannot lend: where the value side holds a
+        // reference, a reference result must not be made from an error which expires with the call
+        requires(not detail::_lent<typename ::std::remove_cvref_t<V>::value_type>)
+                    || (not ::std::is_lvalue_reference_v<decltype(::fn::apply(FWD(fn), FWD(v).error()))>)
+                    || ::std::is_lvalue_reference_v<decltype(FWD(v).error())>;
       }) || (some_expected_void<V> && requires(Fn &&fn, V &&v) {
         { ::fn::apply(FWD(fn), FWD(v).error()) } -> ::std::same_as<void>;
       }) || (some_optional<V> && requires(Fn &&fn, V &&v) {
