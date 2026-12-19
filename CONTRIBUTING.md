@@ -9,7 +9,7 @@ Building and testing `libfn` requires a C++20 toolchain. The `pfn` namespace pol
 The minimum supported compilers are [gcc 12][gcc-standard-support] and [clang 19][clang-standard-support]. If your host OS lacks these, use the [devcontainer] or [Nix][nix] environment (see [nix/README.md][nixmd]). Apple Clang 21.0 or later and MSVC supplied with Visual Studio 2022 or later are also supported.
 
 Exceptions to the C++20 baseline:
-* **C++23 Validation Lane** (CMake option `VALIDATE_CXX23`): Requires a compiler with solid C++23 support (such as GCC 15 or Clang 21) and is unsupported on MSVC.
+* **C++23 Validation Lane** (`VALIDATE_CXX23`) requires a C++23 toolchain such as GCC 15 or Clang 21. On MSVC, CMake requires version 19.52 or later.
 * **C++26 Validation Lane** (CMake option `VALIDATE_CXX26`): Requires a compiler implementing `std::type_order` (such as GCC 16) and is unsupported on MSVC.
 
 ### Standard-mode feature reliance
@@ -39,7 +39,7 @@ g++ -std=c++20 -Iinclude examples/polygon/main.cpp -o /tmp/polygon
 
 ### C++23 and C++26
 
-On modern compilers (GCC 15 or Clang 21), enabling `VALIDATE_CXX23=ON` (requires `LIBFN_TESTS=ON`) compiles unit tests and examples in C++23 mode. This enables `tests/pfn/expected_validation.cpp` and `tests/pfn/optional_validation.cpp` to validate that `pfn` polyfills behave identically to standard `std::expected` and `std::optional`.
+With `LIBFN_TESTS=ON`, setting `VALIDATE_CXX23=ON` adds C++23 builds of the unit tests and examples alongside the C++20 builds. In C++23 mode, `ctest` also runs applicable `pfn` tests against `std::expected` and `std::optional`.
 
 ```bash
 cmake -DVALIDATE_CXX23=ON ..

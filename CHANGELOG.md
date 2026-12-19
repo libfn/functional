@@ -8,6 +8,8 @@ The CMake targets and Conan recipe used to define `_HAS_CXX23` to suppress the g
 
 The macro also enabled C++23 code throughout the standard library while the compiler still targeted C++20. With MSVC 19.52, including `pfn/optional.hpp` pulled in `<charconv>` through `<format>` and failed to compile. C++20 callers can now resolve the ambiguity by [qualifying `unexpected` or importing it locally](README.md#msvc-compatibility-note).
 
+CMake now accepts `VALIDATE_CXX23=ON` with MSVC 19.52 or later.
+
 ## `as_copack` and `as_choice` are deprecated — 25 October 2026
 
 `as_copack` and `as_choice` are deprecated in favour of naming the type: `copack<int&>{x}` and `choice<int&>{x}` refer to `x`, `copack{x}` and `choice{x}` copy it, and `just{c}` deduces the choice over the alternatives of a copack `c`. The lifts choose between a reference and a copy by the argument's value category, which the call site does not show; the named type shows it, and its constructors refuse a temporary for a reference alternative, as the lifts do. `as_pack` is not deprecated: a `pack`'s braces still bind a reference element to a temporary, which `as_pack` with a spelled reference element refuses, so naming the type would be the less safe spelling until `pack` refuses it too (#463).

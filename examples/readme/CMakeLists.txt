@@ -18,11 +18,6 @@ foreach(mode 20 23 26)
         continue()
     endif()
 
-    # Current releases of MSVC only support C++20
-    if(MSVC AND NOT (mode EQUAL 20))
-        continue()
-    endif()
-
     if(mode EQUAL 26)
         set(entry_point include_fn_cxx26)
     else()
