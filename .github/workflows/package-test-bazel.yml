@@ -48,7 +48,7 @@ jobs:
         exclude:
           - image: ci-build-clang-bazel:22
             mode: cxx26
-    container: libfn.azurecr.io/${{ matrix.image }}-sha-95f599d
+    container: libfn.azurecr.io/${{ matrix.image }}-sha-329048d
     defaults:
       run:
         working-directory: test_package

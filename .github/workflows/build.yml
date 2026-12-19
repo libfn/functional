@@ -57,9 +57,11 @@ jobs:
           - { image: "clang:20",           mode: cxx20 }
           - { image: "clang:21",           mode: cxx23 }
           - { image: "clang:22",           mode: cxx23 }
+          - { image: "clang:23",           mode: cxx23 }
           - { image: "clang-libstdcxx:21", mode: cxx23 }
           - { image: "clang-libstdcxx:22", mode: cxx23 }
-    container: libfn.azurecr.io/ci-build-${{ matrix.compiler.image }}-sha-95f599d
+          - { image: "clang-libstdcxx:23", mode: cxx23 }
+    container: libfn.azurecr.io/ci-build-${{ matrix.compiler.image }}-sha-329048d
     steps:
     - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
