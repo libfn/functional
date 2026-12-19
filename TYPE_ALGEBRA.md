@@ -228,6 +228,12 @@ Additionally, the infallible state **`expected<T, copack<>>`** (representing $T 
 
 Together, `just`, `choice` and `expected<T, copack<>>` form the **identity cluster**.
 
+### Carriers of references
+
+`optional<T&>` and `just<T&>` hold an lvalue reference rather than a value: `optional<T&>` as C++26 specifies it, `just<T&>` as its always-engaged counterpart. Assignment rebinds, comparison compares the referents, and `value()` yields `T&` whatever the carrier's value category or constness; callbacks receive that same reference. As in the standard, there is no `expected<T&, E>` or `expected<T, E&>`.
+
+The referent is never a `pack` or a `copack`: how a reference to a product or a sum takes part in conjunction, disjunction and grading is unknown.
+
 ### Carriers have control flow; raw data does not
 
 Raw algebraic constructs—such as `std::tuple` (product), `std::variant` (sum), or `libfn`'s own `pack` and `copack`—are passive data layouts. They contain no intrinsic control flow, no concept of short-circuiting, and no built-in notion of success versus failure.
@@ -383,6 +389,7 @@ Key principles of mapping:
 - A bare `copack` has a member `transform` to map across alternatives, but takes no pipeline functor (it's not a carrier).
 - Heterogeneous results inside `transform` or `transform_error` form a normalized `copack` (grading, Section 9).
 - Over a `copack` side, an lvalue-reference result enters as a reference alternative, as `optional`'s `transform` yields `optional<T&>`; any other reference result, including one to a `pack` or a `copack`, enters as its value. A reference result that could refer into an argument expiring with the call, such as an alternative of an rvalue `copack`, is ill-formed. As with `optional`'s `transform`, a reference into the callable's own state, such as a by-value capture of a temporary lambda, is not refused.
+- Over a plain side of `optional` or `just`, an lvalue-reference result `U&` yields `optional<U&>` or `just<U&>`, and a reference to a `pack` or a `copack` is refused. An rvalue `just` owning its payload also refuses `U&`: the reference may point into the payload, which expires with the carrier. `optional<T>` accepts it, as C++26 specifies; `just` diverges deliberately.
 - Applying `transform_error` to a carrier with no error side (such as `just` or `choice`) is ill-formed.
 - When a side is uninhabited (`copack<>`), transformation is well-formed but vacuous: the callback over `copack<>` is neither invoked nor instantiated. This applies to all of `optional<copack<>>`, `expected<copack<>, E>` and `expected<T, copack<>>`.
 - A `void` result is represented in a `copack` as `pack<>`. Over a plain side, only `expected` and `just` accept a `void` value result.
@@ -572,7 +579,8 @@ Because member `.and_then` cannot change carrier families (Section 3), its *Klei
 - Plain `expected<T, E>` binds to `expected<U, E>` (retaining error `E`) or, via singular lift, to `expected<U, copack<E>>` (transitioning to a graded context, Section 9).
 - Error-graded `expected` forms the union of heterogeneous error sets with a `copack`.
 - Copack-valued inputs join heterogeneous successful branch types into a `copack`.
-- Branch convergence preserves the exact type without duplicate union states.
+- A branch returning `just<U&>` or `optional<U&>` contributes the reference alternative `U&`: branches returning `just<int&>` and `just<long>` join to `choice_for<int&, long>`.
+- Branch convergence preserves the exact type without duplicate union states: identical `just<U&>` branches keep `just<U&>`.
 - All-`void` branches join to `void`; in mixed void and non-void branches, `void` contributes `pack<>`.
 - Callback results returning bare values require `transform` rather than `and_then`.
 
@@ -920,7 +928,7 @@ Eliminating a carrier using `apply_type` passes an explicit state tag as the fir
 - **`expected`**: The success arm receives `std::in_place` and the success value (or `std::in_place` alone if `void`), while the error arm receives `fn::unexpect` and the error.
 - **`optional`**: The success arm receives `std::in_place` and the value, while the empty arm receives `std::nullopt`.
 - **`copack` & `choice`**: The active alternative arm receives `std::in_place_type<T>` and the payload.
-- **`just`**: The arm receives `std::in_place_type<T>` and the value. Symmetrically, `just<void>`'s arm receives `std::in_place_type<void>` alone, representing success without a payload.
+- **`just`**: The arm receives `std::in_place_type<T>` and the value; for `just<T&>` the tag is `std::in_place_type<T&>`. Symmetrically, `just<void>`'s arm receives `std::in_place_type<void>` alone, representing success without a payload.
 
 > [!TIP]
 >
@@ -1033,7 +1041,7 @@ The library respects C++ value mechanics:
 - Immovable and move-only payloads are supported in place.
 - Reference-bearing `pack<T&...>`, `copack<T&...>`, `optional<T&>` and `just<T&>` are supported. `optional<T&>`, `just<T&>`, the reference alternatives of `copack` and `choice`, `as_pack` with spelled element types, and `append(std::in_place_type<T&>, ...)` refuse to bind a reference to a temporary, as C++26 `optional<T&>` does; beyond that, lifetime management of non-owning references remains with the caller.
 - `pack` compares element-wise, supporting equality and three-way comparison.
-- For reference-bearing `pack<T&...>` and `copack`, comparison applies to the referents.
+- For reference-bearing `pack<T&...>`, `copack`, `optional<T&>` and `just<T&>`, comparison applies to the referents.
 - When deducing argument types, `as_pack` preserves scalar lvalues **as references**.
 - CTAD from scalar arguments in `pack`, `copack`, `choice` and `just` stores values, copying or moving as appropriate.
 
@@ -1098,7 +1106,7 @@ Index:
 
 **2. Core Algebraic Foundations (Sections 2, 3, & 4)**
    * **Section 2** establishes the core algebraic identities of types (**0**, **1**, **A + B**, **A × B**), separates Zero (`copack<>`) from Unit (`pack<>`), and defines `copack` set semantics (deduplication, flattening, sorting) and why the algebra is strictly opt-in. It distinguishes `void` from a carrier's payload-free success and explains the composition rules for that success.
-   * **Section 3** establishes the carriers, the fact that raw data lacks control flow while carriers have it, and the basics of cross-carrier recovery-path bridging.
+   * **Section 3** establishes the carriers, the reference-holding `optional<T&>` and `just<T&>`, the fact that raw data lacks control flow while carriers have it, and the basics of cross-carrier recovery-path bridging.
    * **Section 4** expands on the concrete C++ payload behaviors of `pack` and `copack` (ADL `get`, structured bindings, `.append()`, singular copacks, reference alternatives, lifts versus CTAD).
 
 **3. Progressive Functional Composition (Sections 5–9)**

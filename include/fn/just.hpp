@@ -719,9 +719,9 @@ template <> struct just<void> {
  * @brief The identity carrier over an lvalue reference: always bound to one `T`
  *
  * The always-engaged counterpart of `optional<T&>`. Copy assignment and `emplace` rebind the
- * reference without assigning to the referent. `value()` returns `T&` regardless of the carrier's
- * value category or constness. Callable operations use the same reference, expanding tuple-like
- * referents as `fn::apply` does.
+ * reference without assigning to the referent. Comparison compares the referents, not their
+ * addresses. `value()` returns `T&` regardless of the carrier's value category or constness.
+ * Callable operations use the same reference, expanding tuple-like referents as `fn::apply` does.
  *
  * There is no default constructor. Deduction from a value produces an owning carrier; use
  * `just<T&>` or `std::in_place_type<T&>` to request a reference. Referents must be object types
