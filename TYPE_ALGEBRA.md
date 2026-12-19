@@ -389,7 +389,7 @@ Key principles of mapping:
 - A bare `copack` has a member `transform` to map across alternatives, but takes no pipeline functor (it's not a carrier).
 - Heterogeneous results inside `transform` or `transform_error` form a normalized `copack` (grading, Section 9).
 - Over a `copack` side, an lvalue-reference result enters as a reference alternative, as `optional`'s `transform` yields `optional<T&>`; any other reference result, including one to a `pack` or a `copack`, enters as its value. A reference result that could refer into an argument expiring with the call, such as an alternative of an rvalue `copack`, is ill-formed. As with `optional`'s `transform`, a reference into the callable's own state, such as a by-value capture of a temporary lambda, is not refused.
-- Over a plain side of `optional` or `just`, an lvalue-reference result `U&` yields `optional<U&>` or `just<U&>`, and a reference to a `pack` or a `copack` is refused. An rvalue `just` owning its payload also refuses `U&`: the reference may point into the payload, which expires with the carrier. `optional<T>` accepts it, as C++26 specifies; `just` diverges deliberately.
+- Over a plain side of `optional` or `just`, an lvalue-reference result `U&` yields `optional<U&>` or `just<U&>`, and a reference to a `pack` or a `copack` is refused. An rvalue `just` owning its payload also refuses `U&`: an owner that is an rvalue can give its payload and cannot lend it, since the payload expires with the carrier. `optional<T>` keeps the reference, as C++26 specifies.
 - Applying `transform_error` to a carrier with no error side (such as `just` or `choice`) is ill-formed.
 - When a side is uninhabited (`copack<>`), transformation is well-formed but vacuous: the callback over `copack<>` is neither invoked nor instantiated. This applies to all of `optional<copack<>>`, `expected<copack<>, E>` and `expected<T, copack<>>`.
 - A `void` result is represented in a `copack` as `pack<>`. Over a plain side, only `expected` and `just` accept a `void` value result.
@@ -581,6 +581,7 @@ Because member `.and_then` cannot change carrier families (Section 3), its *Klei
 - Copack-valued inputs join heterogeneous successful branch types into a `copack`.
 - A branch returning `just<U&>` or `optional<U&>` contributes the reference alternative `U&`: branches returning `just<int&>` and `just<long>` join to `choice_for<int&, long>`.
 - Branch convergence preserves the exact type without duplicate union states: identical `just<U&>` branches keep `just<U&>`.
+- A result holding a reference — a reference payload, or a reference alternative of a `copack` payload — is bound from a `just` only when the `just` is an lvalue or itself holds a reference. The payload of an rvalue `just` expires with the call, and a reference to something longer-lived is not told apart from one into it, so both are refused; bind from a named `just`, or return by value.
 - All-`void` branches join to `void`; in mixed void and non-void branches, `void` contributes `pack<>`.
 - Callback results returning bare values require `transform` rather than `and_then`.
 

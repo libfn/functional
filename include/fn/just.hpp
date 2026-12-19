@@ -353,7 +353,9 @@ template <typename T> struct just {
    * @brief Binds the payload through the callable, which returns a `just` of any payload
    *
    * The payload is handed over in `*this`'s cv/ref category; where the callable does not accept
-   * it, the call is ill-formed.
+   * it, the call is ill-formed. A result holding a reference - a `just<U&>`, or a `choice` with a
+   * reference alternative - is accepted only from an lvalue carrier: an rvalue carrier rejects it,
+   * as the reference may refer into its expiring payload.
    *
    * @param fn Callable applied on the payload
    * @return The callable's own `just`
@@ -383,6 +385,8 @@ template <typename T> struct just {
   {
     static_assert(detail::_is_applicable<Fn, T &&>::value);
     static_assert(some_just<typename detail::_apply_result<Fn, T &&>::type>);
+    static_assert(detail::_admissible_bind<Fn, T &&>,
+                  "a result holding a reference must not be bound from a payload which expires with the call");
     return detail::_apply(FWD(fn), ::std::move(v_));
   }
 
@@ -392,6 +396,8 @@ template <typename T> struct just {
   {
     static_assert(detail::_is_applicable<Fn, T const &&>::value);
     static_assert(some_just<typename detail::_apply_result<Fn, T const &&>::type>);
+    static_assert(detail::_admissible_bind<Fn, T const &&>,
+                  "a result holding a reference must not be bound from a payload which expires with the call");
     return detail::_apply(FWD(fn), ::std::move(v_));
   }
 

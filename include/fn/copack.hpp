@@ -207,6 +207,37 @@ constexpr inline bool _admissible_results<Fn, Self, Tpl<Ts...>, Args...>
        && _admissible_result<typename ::fn::detail::_apply_result<Fn, apply_const_lvalue_t<Self, Ts>, Args...>::type,
                              apply_const_lvalue_t<Self, Ts>, Args...>);
 
+// The same rule for a bind, whose callback returns a carrier: an owner that is an rvalue can give
+// and cannot lend. A carrier lends what it holds by reference - a reference payload, or a reference
+// alternative of a copack payload - so such a result must not be made from an argument which
+// expires with the call. As above, a reference to something which outlives the call is not told
+// apart, and is refused with it.
+template <typename T> constexpr inline bool _lent = ::std::is_lvalue_reference_v<T>;
+template <typename... Ts> constexpr inline bool _lent<::fn::copack<Ts...>> = (... || ::std::is_lvalue_reference_v<Ts>);
+
+template <typename R> constexpr inline bool _lends_value = false;
+template <typename T> constexpr inline bool _lends_value<::fn::just<T>> = _lent<T>;
+template <typename T> constexpr inline bool _lends_value<::fn::optional<T>> = _lent<T>;
+template <typename T, typename E> constexpr inline bool _lends_value<::fn::expected<T, E>> = _lent<T>;
+
+template <typename R, typename... Args>
+constexpr inline bool _admissible_bind_result
+    = (not _lends_value<::std::remove_cvref_t<R>>) || (... && ::std::is_lvalue_reference_v<Args>);
+template <typename Fn, typename Self, typename T> constexpr inline bool _admissible_bind_results = false;
+template <typename Fn, typename Self, template <typename...> typename Tpl, typename... Ts>
+constexpr inline bool _admissible_bind_results<Fn, Self, Tpl<Ts...>>
+    = (...
+       && _admissible_bind_result<typename ::fn::detail::_apply_result<Fn, apply_const_lvalue_t<Self, Ts>>::type,
+                                  apply_const_lvalue_t<Self, Ts>>);
+
+// Asked of a callback already known to be applicable on V - a payload, or a copack of them
+template <typename Fn, typename... V>
+constexpr inline bool _admissible_bind
+    = _admissible_bind_result<typename ::fn::detail::_apply_result<Fn, V...>::type, V...>;
+template <typename Fn, typename V>
+  requires _some_copack<::std::remove_cvref_t<V>>
+constexpr inline bool _admissible_bind<Fn, V> = _admissible_bind_results<Fn, V, ::std::remove_cvref_t<V>>;
+
 template <typename To, typename Fn> struct _copack_injector final {
   Fn fn;
 

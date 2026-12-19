@@ -2,6 +2,16 @@
 
 Design history of libfn, newest first. The living documents — [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/) — describe only the present state of the design; when a decision makes an earlier idea obsolete, this file is where the transition is recorded and explained.
 
+## An rvalue owner does not lend through `and_then` — 19 December 2026
+
+`and_then` on an rvalue carrier which owns its payload no longer accepts a callback result holding a reference: a `just<U&>` or `optional<U&>`, or a carrier whose `copack` payload has a reference alternative. The callback is handed a payload which expires with the call, so the reference dangled at its first use; `transform` already refused a reference result for the same reason, and a bind was the way around it. The rule is the one Steve Downey's draft for `std::expected<T&, E>` (D4280) states for a reference-holding sum: an owner that is an rvalue can give and cannot lend. An lvalue carrier lends as before, and so does a carrier which itself holds a reference, in every value category.
+
+The rule cannot tell a reference into the payload from one to something which outlives it, and refuses both: bind from a named carrier, or return by value.
+
+It applies to:
+
+- `just`: the member, and pipeline `fn::and_then` with its crossings to `optional` and `expected`. Reject tests are in `tests/fn/reject/just_monadic.cpp`.
+
 ## `just` monadic members never fall back to another cv/ref overload — 31 October 2026
 
 `just<T>::transform` and `and_then` take the shape `choice`'s took on 24 October: unconstrained cv/ref overloads with body-deduced returns, asserting what they require. A callback which does not accept the payload in the operand's own cv/ref category makes the call ill-formed, including in a `requires`-expression. Before, the rvalue overloads dropped out of overload resolution and the `const &` overload took the call, handing the callback an lvalue into a temporary operand, so a lifetime-careful callback refusing rvalues could return a reference which dangled. Pipeline `transform` asks `fn::applicable_transform`, which now answers for a `just` from the payload rather than by probing the member.

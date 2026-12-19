@@ -1087,14 +1087,18 @@ TEST_CASE("and_then across the identity cluster", "[and_then][just][choice][expe
   {
     int x = 1;
     int y = 2;
+    // named sources: a result holding a reference is bound from an lvalue owner only
+    fn::choice_for<A, B> srcA{A{}};
+    fn::choice_for<A, B> srcB{B{}};
+    fn::expected<fn::copack_for<A, B>, E0> expA{fn::copack_for<A, B>{A{}}};
     // Matching reference-just results preserve the referent through member and pipeline calls.
     auto const fnRef = fn::overload{[&x](A) { return fn::just<int &>{x}; }, //
                                     [&y](B) { return fn::just<int &>{y}; }};
-    auto r1 = fn::choice_for<A, B>{B{}} | fn::and_then(fnRef);
+    auto r1 = srcB | fn::and_then(fnRef);
     static_assert(std::is_same_v<decltype(r1), fn::just<int &>>);
     CHECK(&r1.value() == &y);
-    CHECK(&fn::choice_for<A, B>{A{}}.and_then(fnRef).value() == &x);
-    auto r2 = fn::expected<fn::copack_for<A, B>, E0>{fn::copack_for<A, B>{A{}}} | fn::and_then(fnRef);
+    CHECK(&srcA.and_then(fnRef).value() == &x);
+    auto r2 = expA | fn::and_then(fnRef);
     static_assert(std::is_same_v<decltype(r2), fn::just<int &>>);
     CHECK(&r2.value() == &x);
     static_assert([] {
@@ -1109,22 +1113,22 @@ TEST_CASE("and_then across the identity cluster", "[and_then][just][choice][expe
     // Divergent results join a reference payload as a reference alternative, as optional joins do.
     auto const fnMixed = fn::overload{[&x](A) { return fn::just<int &>{x}; }, //
                                       [](B) { return fn::just<long>{2}; }};
-    auto m1 = fn::choice_for<A, B>{A{}}.and_then(fnMixed);
+    auto m1 = srcA.and_then(fnMixed);
     static_assert(std::is_same_v<decltype(m1), fn::choice_for<int &, long>>);
     CHECK(m1.get_ptr<int &>() == &x);
-    auto m2 = fn::choice_for<A, B>{B{}} | fn::and_then(fnMixed);
+    auto m2 = srcB | fn::and_then(fnMixed);
     static_assert(std::is_same_v<decltype(m2), fn::choice_for<int &, long>>);
     CHECK(*m2.get_ptr<long>() == 2);
-    auto m3 = fn::expected<fn::copack_for<A, B>, E0>{fn::copack_for<A, B>{A{}}} | fn::and_then(fnMixed);
+    auto m3 = expA | fn::and_then(fnMixed);
     static_assert(std::is_same_v<decltype(m3), fn::choice_for<int &, long>>);
     CHECK(m3.get_ptr<int &>() == &x);
     // ... and a value of the referent's own type stays a separate alternative
     auto const fnSame = fn::overload{[&x](A) { return fn::just<int &>{x}; }, //
                                      [](B) { return fn::just<int>{2}; }};
-    auto s1 = fn::choice_for<A, B>{A{}}.and_then(fnSame);
+    auto s1 = srcA.and_then(fnSame);
     static_assert(std::is_same_v<decltype(s1), fn::choice_for<int, int &>>);
     CHECK(s1.get_ptr<int &>() == &x);
-    CHECK(*(fn::choice_for<A, B>{B{}} | fn::and_then(fnSame)).get_ptr<int>() == 2);
+    CHECK(*(srcB | fn::and_then(fnSame)).get_ptr<int>() == 2);
     static_assert([] {
       int v = 1;
       auto const fnView = fn::overload{[&v](A) { return fn::just<int &>{v}; }, //
@@ -1711,6 +1715,49 @@ TEST_CASE("and_then joins heterogeneous expected branches", "[and_then][expected
     static_assert(fn::applicable_and_then<decltype(fnMix), InL>);
     static_assert(fn::applicable_and_then<decltype(fnLift), InL>);
     static_assert(not fn::applicable_and_then<decltype(fnBad), InL>);
+  }
+
+  SECTION("an rvalue owner gives and does not lend")
+  {
+    struct Err final {};
+    using J = fn::just<int>;
+    using JR = fn::just<int &>;
+    constexpr auto fnJust = [](int const &i) { return fn::just<int const &>{i}; };
+    constexpr auto fnChoice = [](int const &i) { return fn::choice<int const &>{i}; };
+    constexpr auto fnOpt = [](int const &i) { return fn::optional<int const &>{i}; };
+    constexpr auto fnExp
+        = [](int const &i) { return fn::expected<fn::copack<int const &>, Err>{fn::copack<int const &>{i}}; };
+    constexpr auto fnOwned = [](int const &i) { return fn::just<int>{i}; };
+
+    // a result holding a reference: bound from an lvalue ...
+    static_assert(fn::applicable_and_then<decltype(fnJust), J &>);
+    static_assert(fn::applicable_and_then<decltype(fnJust), J const &>);
+    static_assert(fn::applicable_and_then<decltype(fnChoice), J &>);
+    static_assert(fn::applicable_and_then_across<decltype(fnOpt), J &>);
+    static_assert(fn::applicable_and_then_across<decltype(fnExp), J const &>);
+    // ... and refused from an rvalue, whose payload expires with the call
+    static_assert(not fn::applicable_and_then<decltype(fnJust), J>);
+    static_assert(not fn::applicable_and_then<decltype(fnJust), J const>);
+    static_assert(not fn::applicable_and_then<decltype(fnChoice), J>);
+    static_assert(not fn::applicable_and_then_across<decltype(fnJust), J>);
+    static_assert(not fn::applicable_and_then_across<decltype(fnOpt), J>);
+    static_assert(not fn::applicable_and_then_across<decltype(fnOpt), J const>);
+    static_assert(not fn::applicable_and_then_across<decltype(fnExp), J>);
+    // a carrier of a reference owns nothing, so it lends in every category
+    static_assert(fn::applicable_and_then<decltype(fnJust), JR>);
+    static_assert(fn::applicable_and_then<decltype(fnJust), JR const>);
+    static_assert(fn::applicable_and_then_across<decltype(fnOpt), JR>);
+    // an owned result is given
+    static_assert(fn::applicable_and_then<decltype(fnOwned), J>);
+
+    J j{1};
+    auto r1 = j | fn::and_then(fnOpt);
+    static_assert(std::is_same_v<decltype(r1), fn::optional<int const &>>);
+    CHECK(&r1.value() == &j.value());
+    static_assert([] {
+      J j{1};
+      return &(j | fn::and_then([](int const &i) { return fn::optional<int const &>{i}; })).value() == &j.value();
+    }());
   }
 
   SECTION("the functor answers over an identity input")

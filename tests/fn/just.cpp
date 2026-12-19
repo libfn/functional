@@ -302,9 +302,20 @@ TEST_CASE("just", "[just]")
     CHECK(a.and_then(fnChoice) == fn::choice<int>{3});
     static_assert(std::is_same_v<decltype(a.and_then([](int) { return fn::just<void>{}; })), fn::just<void>>);
 
+    // a result holding a reference is bound from an lvalue carrier only: the payload of an rvalue
+    // one expires with the call (tests/fn/reject/just_monadic.cpp)
+    constexpr auto fnRef = [](int const &i) { return fn::just<int const &>{i}; };
+    static_assert(std::is_same_v<decltype(a.and_then(fnRef)), fn::just<int const &>>);
+    CHECK(&a.and_then(fnRef).value() == &a.value());
+    CHECK(&std::as_const(a).and_then(fnRef).value() == &a.value());
+
     SECTION("constexpr")
     {
       static_assert(T{3}.and_then([](int i) { return fn::just<bool>{i != 0}; }).value());
+      static_assert([] {
+        T a{3};
+        return &a.and_then([](int const &i) { return fn::just<int const &>{i}; }).value() == &a.value();
+      }());
       static_assert(T{3}.and_then(fnChoice) == fn::choice<int>{3});
       SUCCEED();
     }
