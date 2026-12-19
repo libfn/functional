@@ -209,20 +209,20 @@ constexpr inline bool _admissible_results<Fn, Self, Tpl<Ts...>, Args...>
 
 // The same rule for a bind, whose callback returns a carrier: an owner that is an rvalue can give
 // and cannot lend. A carrier lends what it holds by reference - a reference payload, or a reference
-// alternative of a copack payload - so such a result must not be made from an argument which
+// alternative of a copack on either side - so such a result must not be made from an argument which
 // expires with the call. As above, a reference to something which outlives the call is not told
 // apart, and is refused with it.
 template <typename T> constexpr inline bool _lent = ::std::is_lvalue_reference_v<T>;
 template <typename... Ts> constexpr inline bool _lent<::fn::copack<Ts...>> = (... || ::std::is_lvalue_reference_v<Ts>);
 
-template <typename R> constexpr inline bool _lends_value = false;
-template <typename T> constexpr inline bool _lends_value<::fn::just<T>> = _lent<T>;
-template <typename T> constexpr inline bool _lends_value<::fn::optional<T>> = _lent<T>;
-template <typename T, typename E> constexpr inline bool _lends_value<::fn::expected<T, E>> = _lent<T>;
+template <typename R> constexpr inline bool _lends = false;
+template <typename T> constexpr inline bool _lends<::fn::just<T>> = _lent<T>;
+template <typename T> constexpr inline bool _lends<::fn::optional<T>> = _lent<T>;
+template <typename T, typename E> constexpr inline bool _lends<::fn::expected<T, E>> = _lent<T> || _lent<E>;
 
 template <typename R, typename... Args>
 constexpr inline bool _admissible_bind_result
-    = (not _lends_value<::std::remove_cvref_t<R>>) || (... && ::std::is_lvalue_reference_v<Args>);
+    = (not _lends<::std::remove_cvref_t<R>>) || (... && ::std::is_lvalue_reference_v<Args>);
 template <typename Fn, typename Self, typename T> constexpr inline bool _admissible_bind_results = false;
 template <typename Fn, typename Self, template <typename...> typename Tpl, typename... Ts>
 constexpr inline bool _admissible_bind_results<Fn, Self, Tpl<Ts...>>

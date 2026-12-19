@@ -4,7 +4,7 @@ Design history of libfn, newest first. The living documents — [README.md](READ
 
 ## An rvalue owner does not lend through `and_then` — 19 December 2026
 
-`and_then` on an rvalue carrier which owns its payload no longer accepts a callback result holding a reference: a `just<U&>` or `optional<U&>`, or a carrier whose `copack` payload has a reference alternative. The callback is handed a payload which expires with the call, so the reference dangled at its first use; `transform` already refused a reference result for the same reason, and a bind was the way around it. The rule is the one Steve Downey's draft for `std::expected<T&, E>` (D4280) states for a reference-holding sum: an owner that is an rvalue can give and cannot lend. An lvalue carrier lends as before, and so does a carrier which itself holds a reference, in every value category.
+`and_then` on an rvalue carrier which owns its payload no longer accepts a callback result holding a reference: a `just<U&>` or `optional<U&>`, or a carrier with a reference alternative in a `copack` on its value or error side. The callback is handed a payload which expires with the call, so the reference dangled at its first use; `transform` already refused a reference result for the same reason, and a bind was the way around it. The rule is the one Steve Downey's draft for `std::expected<T&, E>` (D4280) states for a reference-holding sum: an owner that is an rvalue can give and cannot lend. An lvalue carrier lends as before, and so does a carrier which itself holds a reference, in every value category.
 
 The rule cannot tell a reference into the payload from one to something which outlives it, and refuses both: bind from a named carrier, or return by value.
 
@@ -15,6 +15,7 @@ It applies to:
 - `just`: the member, and pipeline `fn::and_then` with its crossings to `optional` and `expected`. Reject tests are in `tests/fn/reject/just_monadic.cpp`.
 - `choice`: the same, asked of each alternative. A reference alternative of an rvalue `choice` does not expire with it, so its branch may still return a reference. Reject tests are in `tests/fn/reject/choice_monadic.cpp`.
 - `optional` over a `copack`: the same, asked of each alternative. Reject tests are in `tests/fn/reject/optional_and_then.cpp`.
+- `expected`: a result holding a reference alternative on its value side or its error side, and the identity `expected`'s crossings to `just` and `optional`. Reject tests are in `tests/fn/reject/expected_and_then.cpp`.
 
 ## `just` monadic members never fall back to another cv/ref overload — 31 October 2026
 

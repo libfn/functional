@@ -1807,6 +1807,53 @@ TEST_CASE("and_then joins heterogeneous expected branches", "[and_then][expected
     static_assert(not canP(InB{fn::copack_for<A, B>{A{}}}, fnRef));
     SUCCEED();
   }
+  SECTION("an rvalue owner gives and does not lend")
+  {
+    struct Err final {};
+    using P = fn::expected<int, Err>;
+    using C = fn::expected<fn::copack<int>, Err>;
+    using CR = fn::expected<fn::copack<int &>, Err>;
+    using G = fn::expected<int, fn::copack<Err>>;
+    using I = fn::expected<int, fn::copack<>>;
+    using R = fn::expected<fn::copack<int const &>, Err>;
+    using RG = fn::expected<int, fn::copack_for<Err, int const &>>;
+    constexpr auto fnAlt = [](int const &i) { return R{fn::copack<int const &>{i}}; };
+    constexpr auto fnErr = [](int const &i) { return RG{fn::unexpect, fn::copack_for<Err, int const &>{i}}; };
+    constexpr auto fnOpt = [](int const &i) { return fn::optional<int const &>{i}; };
+    constexpr auto fnJust = [](int const &i) { return fn::just<int const &>{i}; };
+    constexpr auto fnOwned = [](int const &i) { return fn::expected<long, Err>{i}; };
+
+    // a result holding a reference, on either side: bound from an lvalue ...
+    static_assert(fn::applicable_and_then<decltype(fnAlt), P &>);
+    static_assert(fn::applicable_and_then<decltype(fnAlt), P const &>);
+    static_assert(fn::applicable_and_then<decltype(fnAlt), C &>);
+    static_assert(fn::applicable_and_then<decltype(fnErr), G &>);
+    static_assert(fn::applicable_and_then_across<decltype(fnOpt), I &>);
+    static_assert(fn::applicable_and_then_across<decltype(fnJust), I const &>);
+    // ... and refused from an rvalue, whose value expires with the call
+    static_assert(not fn::applicable_and_then<decltype(fnAlt), P>);
+    static_assert(not fn::applicable_and_then<decltype(fnAlt), P const>);
+    static_assert(not fn::applicable_and_then<decltype(fnAlt), C>);
+    static_assert(not fn::applicable_and_then<decltype(fnErr), G>);
+    static_assert(not fn::applicable_and_then_across<decltype(fnOpt), I>);
+    static_assert(not fn::applicable_and_then_across<decltype(fnJust), I>);
+    // a reference alternative does not expire with the carrier; an owned result is given
+    static_assert(fn::applicable_and_then<decltype(fnAlt), CR>);
+    static_assert(fn::applicable_and_then<decltype(fnOwned), P>);
+
+    P p{1};
+    auto r = p | fn::and_then(fnAlt);
+    static_assert(std::is_same_v<decltype(r), R>);
+    CHECK(r.value().get_ptr<int const &>() == &p.value());
+    CHECK(p.and_then(fnAlt).value().get_ptr<int const &>() == &p.value());
+    G g{1};
+    CHECK(g.and_then(fnErr).error().get_ptr<int const &>() == &g.value());
+    static_assert([] {
+      P p{1};
+      return p.and_then([](int const &i) { return R{fn::copack<int const &>{i}}; }).value().get_ptr<int const &>()
+             == &p.value();
+    }());
+  }
 }
 
 TEST_CASE("and_then joins heterogeneous optional branches", "[and_then][optional][copack]")

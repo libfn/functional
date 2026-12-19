@@ -169,6 +169,7 @@ set(TESTS_FN_REJECT_SOURCES
     fn/reject/copack_lift.cpp
     fn/reject/copack_structural.cpp
     fn/reject/copack_transform.cpp
+    fn/reject/expected_and_then.cpp
     fn/reject/expected_transform.cpp
     fn/reject/just_deduction.cpp
     fn/reject/just_monadic.cpp
