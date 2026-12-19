@@ -110,6 +110,5 @@ class LibfnConan(ConanFile):
         for component in (version, pfn, fn):
             if compiler == "msvc":
                 component.cxxflags.append("/permissive-")
-                component.defines.append("_HAS_CXX23")
             elif compiler in ("clang", "apple-clang"):
                 component.cxxflags.append("-Wno-missing-braces")

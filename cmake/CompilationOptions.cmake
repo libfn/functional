@@ -22,12 +22,6 @@ function(append_compilation_options)
         target_compile_options(${Options_NAME} INTERFACE
             $<$<CXX_COMPILER_ID:MSVC>:/permissive->
             $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-missing-braces>)
-
-        # MSVC's <eh.h> declares a global `unexpected` that conflicts with a global using-declaration
-        # for pfn::unexpected. _HAS_CXX23 suppresses the legacy declaration.
-        # Propagate the definition to consumers: <eh.h> may be included before any libfn header.
-        target_compile_definitions(${Options_NAME} INTERFACE
-            $<$<CXX_COMPILER_ID:MSVC>:_HAS_CXX23>)
     endif()
 
     if(Options_WARNINGS)

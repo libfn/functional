@@ -5,21 +5,14 @@
 
 #include "catch2/catch_test_macros.hpp"
 
+// Wrappers include the appropriate header and set PFN_TEST_SUBJECT to fn or std.
 #ifndef PFN_TEST_NESTED
 
 #include <pfn/expected.hpp>
 
-using pfn::bad_expected_access;
-using pfn::expected;
-using pfn::unexpect;
-using pfn::unexpect_t;
-using pfn::unexpected;
+#define PFN_TEST_SUBJECT pfn
 
 #endif
-// When nested via PFN_TEST_NESTED (e.g expected_validation.cpp), the wrapper TU
-// already includes the necessary header(s) and brings the relevant aliases into the
-// global namespace to select right set of types expected as the subject under test.
-
 #include <util/helper_types.hpp>
 
 #include <catch2/catch_all.hpp>
@@ -30,6 +23,16 @@ using pfn::unexpected;
 #include <string>
 #include <type_traits>
 #include <utility>
+
+// At global scope, the using-declaration for unexpected would conflict with
+// the function declared by MSVC's <eh.h> in C++20 mode.
+namespace expected_suite {
+
+using PFN_TEST_SUBJECT::bad_expected_access;
+using PFN_TEST_SUBJECT::expected;
+using PFN_TEST_SUBJECT::unexpect;
+using PFN_TEST_SUBJECT::unexpect_t;
+using PFN_TEST_SUBJECT::unexpected;
 
 enum Error { unknown = 1, file_not_found = 5 };
 
@@ -6686,3 +6689,5 @@ TEST_CASE("expected void", "[expected_void][polyfill]")
     }
   }
 }
+
+} // namespace expected_suite
