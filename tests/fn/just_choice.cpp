@@ -28,12 +28,7 @@
 
 namespace {
 
-struct TestType final {
-  static int count;
-  TestType() noexcept { ++count; }
-  ~TestType() noexcept { --count; }
-};
-int TestType::count = 0;
+struct TestType final {};
 
 struct NonCopyable final {
   int i;
