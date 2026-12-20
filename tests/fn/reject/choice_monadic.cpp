@@ -79,6 +79,33 @@ void transform_reference_result()
 #endif
 }
 
+// A branch result holding a reference must not be bound from an alternative of a temporary choice.
+void and_then_reference_result()
+{
+  constexpr auto cref = [](int const &i) { return fn::just<int const &>{i}; };
+  constexpr auto alt = [](int const &i) { return fn::choice<int const &>{i}; };
+  int x = 1;
+  fn::choice<int> o{1};
+  fn::choice<int> const c{1};
+  fn::choice<int &> r{x};
+
+  (void)o.and_then(cref);
+  (void)std::move(r).and_then(cref);
+#ifdef LIBFN_REJECT_and_then_rvalue_reference_result
+  (void)std::move(o).and_then(cref);
+#endif
+
+  (void)c.and_then(cref);
+#ifdef LIBFN_REJECT_and_then_crvalue_reference_result
+  (void)std::move(c).and_then(cref);
+#endif
+
+  (void)o.and_then(alt);
+#ifdef LIBFN_REJECT_and_then_rvalue_reference_alternative_result
+  (void)std::move(o).and_then(alt);
+#endif
+}
+
 // Every branch must return a just: the member is the carrier's own bind.
 void and_then_not_just()
 {

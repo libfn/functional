@@ -1503,4 +1503,49 @@ TEST_CASE("or_else across expected and optional", "[or_else][expected][optional]
     static_assert((cempty | fn::or_else(fnV)).value().apply(get) == 7);
     static_assert((cempty | fn::or_else(fnE)).error().n == 8);
   }
+  SECTION("an rvalue owner gives and does not lend")
+  {
+    struct Err final {
+      int code;
+    };
+    using P = fn::expected<int, Err>;
+    using G = fn::expected<int, fn::copack<Err>>;
+    using C = fn::expected<fn::copack<int>, Err>;
+    using RE = fn::expected<int, fn::copack<int const &>>;
+    using RV = fn::expected<fn::copack_for<int, int const &>, Err>;
+    constexpr auto fnErr = [](Err const &e) { return RE{fn::unexpect, fn::copack<int const &>{e.code}}; };
+    constexpr auto fnVal
+        = [](Err const &e) { return RV{fn::copack_for<int, int const &>{std::in_place_type<int const &>, e.code}}; };
+    constexpr auto fnOpt
+        = [](Err const &e) { return fn::optional<fn::copack<int const &>>{fn::copack<int const &>{e.code}}; };
+    constexpr auto fnOwned = [](Err const &e) { return fn::expected<int, long>{fn::unexpect, e.code}; };
+
+    // a result holding a reference, on either side: bound from an lvalue ...
+    static_assert(fn::applicable_or_else<decltype(fnErr), P &>);
+    static_assert(fn::applicable_or_else<decltype(fnErr), P const &>);
+    static_assert(fn::applicable_or_else<decltype(fnErr), G &>);
+    static_assert(fn::applicable_or_else<decltype(fnVal), C &>);
+    static_assert(fn::applicable_or_else_across<decltype(fnOpt), C &>);
+    // ... and refused from an rvalue, whose error expires with the call
+    static_assert(not fn::applicable_or_else<decltype(fnErr), P>);
+    static_assert(not fn::applicable_or_else<decltype(fnErr), P const>);
+    static_assert(not fn::applicable_or_else<decltype(fnErr), G>);
+    static_assert(not fn::applicable_or_else<decltype(fnVal), C>);
+    static_assert(not fn::applicable_or_else_across<decltype(fnOpt), C>);
+    // an owned result is given
+    static_assert(fn::applicable_or_else<decltype(fnOwned), P>);
+
+    P p{fn::unexpect, Err{7}};
+    auto r = p | fn::or_else(fnErr);
+    static_assert(std::is_same_v<decltype(r), RE>);
+    CHECK(r.error().get_ptr<int const &>() == &p.error().code);
+    CHECK(p.or_else(fnErr).error().get_ptr<int const &>() == &p.error().code);
+    static_assert([] {
+      P p{fn::unexpect, Err{7}};
+      return p.or_else([](Err const &e) { return RE{fn::unexpect, fn::copack<int const &>{e.code}}; })
+                 .error()
+                 .get_ptr<int const &>()
+             == &p.error().code;
+    }());
+  }
 }

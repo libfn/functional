@@ -294,6 +294,28 @@ TEST_CASE("transform_error", "[transform_error][optional]")
   SUCCEED();
 }
 
+TEST_CASE("transform_error result holding a reference", "[transform_error][expected][copack]")
+{
+  struct Err final {
+    int code;
+  };
+  using E = fn::expected<int, Err>;
+  // a copack returned by value hands the references it holds to the result's error side
+  constexpr auto fnAlt = [](Err const &e) { return fn::copack<int const &>{e.code}; };
+  constexpr auto fnOwned = [](Err const &e) { return fn::copack<int>{e.code}; };
+
+  static_assert(fn::applicable_transform_error<decltype(fnAlt), E &>);
+  static_assert(fn::applicable_transform_error<decltype(fnAlt), E const &>);
+  static_assert(not fn::applicable_transform_error<decltype(fnAlt), E>);
+  static_assert(not fn::applicable_transform_error<decltype(fnAlt), E const>);
+  static_assert(fn::applicable_transform_error<decltype(fnOwned), E>);
+
+  E e{fn::unexpect, Err{7}};
+  auto r = e | fn::transform_error(fnAlt);
+  static_assert(std::is_same_v<decltype(r), fn::expected<int, fn::copack<int const &>>>);
+  CHECK(r.error().get_ptr<int const &>() == &e.error().code);
+}
+
 TEST_CASE("transform_error identity expected", "[transform_error][expected][copack]")
 {
   using operand_t = fn::expected<int, fn::copack<>>;

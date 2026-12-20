@@ -38,6 +38,8 @@ concept applicable_recover //
         requires ::std::is_constructible_v<::std::remove_cvref_t<V>, ::std::in_place_t,
                                            decltype(::fn::apply(FWD(fn), FWD(v).error()))>;
         requires detail::_relocatable_value<V>;
+        // An owner that is an rvalue can give and cannot lend
+        requires detail::_admissible_into<typename ::std::remove_cvref_t<V>::value_type, Fn, decltype(FWD(v).error())>;
       }) || (some_expected_void<V> && requires(Fn &&fn, V &&v) {
         { ::fn::apply(FWD(fn), FWD(v).error()) } -> ::std::same_as<void>;
       }) || (some_optional<V> && requires(Fn &&fn, V &&v) {
@@ -54,6 +56,8 @@ concept applicable_recover //
  * must return `void`. On `optional` the callback is invoked with no arguments - the empty state
  * carries no error value. Rejected on `choice` and `just`, which have no failure to recover from;
  * on the identity `expected` the operand passes through and the callback is never instantiated.
+ * Where the value type holds a reference, a result which lends is refused from an rvalue `expected`
+ * which owns its error: the error expires with the call.
  *
  * Use through the `fn::recover` nielbloid.
  */

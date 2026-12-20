@@ -77,3 +77,18 @@ void transform_not_invocable()
   (void)can_transform<fn::optional<int>, int>;
 #endif
 }
+
+// A copack returned by value hands the references it holds to the result, which must not be made
+// from the value of a temporary optional. A reference result is kept, as std::optional keeps it.
+void transform_reference_holding_result()
+{
+  constexpr auto alt = [](int const &i) { return fn::copack<int const &>{i}; };
+  constexpr auto ref = [](int const &i) -> int const & { return i; };
+  fn::optional<int> o{1};
+
+  (void)o.transform(alt);
+  (void)std::move(o).transform(ref);
+#ifdef LIBFN_REJECT_transform_rvalue_reference_alternative_value_result
+  (void)std::move(o).transform(alt);
+#endif
+}

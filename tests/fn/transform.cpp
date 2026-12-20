@@ -745,12 +745,78 @@ TEST_CASE("transform just", "[transform][just][choice][identity]")
 
     // an inadmissible payload answers: the member's gated result leaves no viable overload
     constexpr auto probe = [](auto &&v, auto &&fn) { return requires { FWD(v) | fn::transform(FWD(fn)); }; };
-    static_assert(not probe(fn::just<int>{3}, [](int &i) -> int & { return i; }));
+    static_assert(not probe(fn::just<int>{3}, [](int) -> int && { throw 0; }));
     static_assert(probe(fn::just<int>{3}, [](int i) { return i; }));
+    // An lvalue-reference result produces a non-owning carrier.
+    static constexpr fn::just<int> cj{3};
+    constexpr auto fnView = [](int const &i) -> int const & { return i; };
+    static_assert(probe(cj, fnView));
+    // An rvalue carrier rejects it: the result may refer into the expiring payload. A reference
+    // carrier passes its referent, which outlives the carrier.
+    static_assert(not probe(fn::just<int>{3}, fnView));
+    static_assert(not probe(std::move(cj), fnView));
+    static constexpr int ci = 3;
+    static_assert(probe(fn::just<int const &>{ci}, fnView));
     // The pipeline rejects a copack reference result but accepts the corresponding value result.
     static constexpr fn::copack<U> cu{U{}};
     static_assert(not probe(fn::just<int>{3}, [](int) -> fn::copack<U> const & { return cu; }));
+    static_assert(not probe(fn::just<int>{3}, [](int) -> fn::copack<> const & { throw 0; }));
+    // Likewise for a pack reference result.
+    static constexpr fn::pack<int> cp{3};
+    static_assert(not probe(cj, [](int) -> fn::pack<int> const & { return cp; }));
+    static_assert(probe(cj, [](int) -> fn::pack<int> { return cp; }));
     static_assert(probe(fn::just<int>{3}, [](int) { return cu; }));
+    SUCCEED();
+  }
+}
+
+TEST_CASE("transform result holding a reference", "[transform][expected][optional][just][choice][copack]")
+{
+  struct Err final {};
+  // a pack or a copack returned by value hands the references it holds to the result
+  constexpr auto fnAlt = [](int const &i) { return fn::copack<int const &>{i}; };
+  constexpr auto fnElem = [](int const &i) { return fn::as_pack<int const &>(i); };
+  constexpr auto fnOwned = [](int const &i) { return fn::copack<int>{i}; };
+  // a carrier returned by value is an opaque mapped value: what it lends is not seen
+  constexpr auto fnNested = [](int const &i) { return fn::optional<int const &>{i}; };
+
+  SECTION("made from an lvalue")
+  {
+    static_assert(fn::applicable_transform<decltype(fnAlt), fn::just<int> &>);
+    static_assert(fn::applicable_transform<decltype(fnElem), fn::just<int> const &>);
+    static_assert(fn::applicable_transform<decltype(fnAlt), fn::choice<int> &>);
+    static_assert(fn::applicable_transform<decltype(fnAlt), fn::expected<int, Err> &>);
+    static_assert(fn::applicable_transform<decltype(fnElem), fn::expected<int, Err> const &>);
+    static_assert(fn::applicable_transform<decltype(fnAlt), fn::optional<int> &>);
+
+    fn::expected<int, Err> e{1};
+    auto r = e | fn::transform(fnAlt);
+    static_assert(std::is_same_v<decltype(r), fn::expected<fn::copack<int const &>, Err>>);
+    CHECK(r.value().get_ptr<int const &>() == &e.value());
+    static_assert([] {
+      fn::expected<int, Err> e{1};
+      return e.transform([](int const &i) { return fn::copack<int const &>{i}; }).value().get_ptr<int const &>()
+             == &e.value();
+    }());
+  }
+
+  SECTION("refused from an rvalue")
+  {
+    static_assert(not fn::applicable_transform<decltype(fnAlt), fn::just<int>>);
+    static_assert(not fn::applicable_transform<decltype(fnElem), fn::just<int> const>);
+    static_assert(not fn::applicable_transform<decltype(fnAlt), fn::choice<int>>);
+    static_assert(not fn::applicable_transform<decltype(fnAlt), fn::expected<int, Err>>);
+    static_assert(not fn::applicable_transform<decltype(fnElem), fn::expected<int, Err> const>);
+    static_assert(not fn::applicable_transform<decltype(fnAlt), fn::optional<int>>);
+    SUCCEED();
+  }
+
+  SECTION("an owned or an opaque result is given")
+  {
+    static_assert(fn::applicable_transform<decltype(fnOwned), fn::just<int>>);
+    static_assert(fn::applicable_transform<decltype(fnOwned), fn::expected<int, Err>>);
+    static_assert(fn::applicable_transform<decltype(fnNested), fn::just<int>>);
+    static_assert(fn::applicable_transform<decltype(fnNested), fn::expected<int, Err>>);
     SUCCEED();
   }
 }
@@ -932,6 +998,13 @@ static_assert(applicable_transform<refusing<int>, expected<copack<int>, Error>>)
 static_assert(not applicable_transform<refusing<int, int &&, int const &&>, choice<int>>);
 static_assert(applicable_transform<refusing<int, int &&, int const &&>, choice<int> &>);
 static_assert(applicable_transform<refusing<int>, choice<int>>);
+static_assert(not applicable_transform<refusing<int, int &&, int const &&>, just<int>>);
+static_assert(applicable_transform<refusing<int, int &&, int const &&>, just<int> &>);
+static_assert(applicable_transform<refusing<int, int &&, int const &&>, just<int> const &>);
+static_assert(not applicable_transform<refusing<int, int const &&>, just<int> const>);
+static_assert(applicable_transform<refusing<int>, just<int>>);
+static_assert(not applicable_transform<decltype(fn_int_cref), just<int>>);
+static_assert(applicable_transform<decltype(fn_int_cref), just<int> &>);
 static_assert(not applicable_transform<decltype(fn_int_cref), optional<copack<int>>>);
 static_assert(applicable_transform<decltype(fn_int_cref), optional<copack<int>> &>);
 static_assert(not applicable_transform<decltype(fn_int_cref), expected<copack<int>, Error>>);

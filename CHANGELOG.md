@@ -2,6 +2,55 @@
 
 Design history of libfn, newest first. The living documents — [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/) — describe only the present state of the design; when a decision makes an earlier idea obsolete, this file is where the transition is recorded and explained.
 
+## The temporary-detection emulation errs towards refusal — 20 December 2026
+
+Where the compiler lacks the builtins behind `pfn::reference_constructs_from_temporary` and `pfn::reference_converts_from_temporary` (GCC 12, MSVC before Visual Studio 2026 18.6), the library emulates them. The emulation reported a temporary only where one was certain, and so missed two: one created by a class's conversion function returning by value, and one bound by a reference to an array. Everything which asks the traits accepted such a binding there and left the reference dangling: `optional<T&>`, `just<T&>`, the reference alternatives of `copack` and `choice`, the reference elements of `pack`, and `pfn::invoke_r`. Compilers with the builtins refused the same code, so an upgrade broke the build over a bug which had been live all along.
+
+The rule is turned round. A binding is direct only where the library can see that it is, by a reference to `const volatile` making it, and every other possible binding is reported as going through a temporary. Both misses are gone. In exchange the emulation reports a temporary which is not created in two cases, and refuses valid code there: a class whose conversion function returns an xvalue, as `operator int&&()` does, and a class with conversion functions which a reference to volatile finds ambiguous. Both compile once the compiler has the builtins, so what an old compiler accepts is now a subset of what a new one does, and nothing comes to depend on a binding which only the old one allowed.
+
+## A volatile `pack` or `copack` is refused wherever one would be stored — 20 December 2026
+
+A `volatile` or `const volatile` `pack` or `copack` is no longer admitted as a referent of `just<T&>` or `optional<T&>`, as a reference alternative of a `copack`, as an element of a `pack`, by value or by reference, or as the payload of an `optional` or an `expected`. The gates which refuse a reference to a `pack` or a `copack` tested only the unqualified and the `const` type, so a volatile one passed them.
+
+The library operates on neither when it is volatile: `some_pack` and `some_copack` answer `false` for it, it is never expanded into arguments, and it cannot be read. It was therefore stored as an opaque value, and took part in `&` and `|` as one. Nothing useful could be done with it; it is refused so that no code comes to depend on that behaviour. A volatile scalar, or any other volatile type, is unaffected.
+
+Reject tests are in `tests/fn/reject/volatile_shape.cpp`.
+
+## `pack` reference elements never bind to a temporary — 19 December 2026
+
+`pack<int const&>{42}` no longer compiles. The braces of a `pack` are aggregate initialization, which bound a reference element to a temporary without asking the library, and the result dangled once the full-expression ended. The entry of 25 October left that case outside the rule (#463); it is inside now, so every way of making a reference element refuses a temporary, an xvalue of the referent type included, as `optional<T&>` does.
+
+`pack` is still an aggregate. Only the holder of a reference element gained a constructor, with a deleted overload for a temporary; value elements are initialized in place as before, immovable ones included, and a `pack` remains a structural type. A reference to a function binds no temporary and keeps the aggregate holder, so its type still resolves an overload set.
+
+Three consequences:
+
+- A named `pack<int const&> p{42};` was valid, because the language extends the temporary's lifetime to that of `p`. It is refused with the rest: the refusal is decided on types, which cannot tell it from the dangling case.
+- A `pack` alternative constructed in place, as in `copack<pack<int const&>>{std::in_place_type<pack<int const&>>, 42}`, is initialized by the same braces and is refused too.
+- The binding is judged by `pfn::reference_converts_from_temporary`, as for `optional<T&>` and `copack`. A named `pack<int const&> p{c};`, where `c` converts to `int` by value, used to be kept alive by lifetime extension, and is refused: through the holder's constructor it would dangle.
+
+MSVC is excepted, and behaves as before: its `pack` braces still bind a reference element to a temporary. Where brace elision reaches a base which has a constructor, MSVC reads a named arithmetic or enumeration constant as a prvalue, so `pack<int const&>{c}` for a `constexpr int c` would select the deleted overload, and nothing tells that reading from a real temporary. With MSVC the holder of a reference element therefore stays an aggregate, and `as_pack` with spelled element types remains the spelling which refuses a temporary.
+
+Elsewhere `as_pack` with spelled element types is no longer the only safe spelling of a reference element, as the entry of 25 October on `as_copack` had it.
+
+Reject tests are in `tests/fn/reject/pack_reference.cpp`.
+
+## An rvalue owner gives and does not lend — 19 December 2026
+
+An operation whose callback is handed a piece of a carrier, and whose result is stored in the new carrier, no longer accepts a result which lends when that piece expires with the call: the reference dangled at its first use. `transform` on `just`, on `choice` and over a `copack` side already refused a reference result for this reason, and every other operation was a way around it. The rule is the one Steve Downey's draft for `std::expected<T&, E>` (D4280) states for a reference-holding sum: an owner that is an rvalue can give and cannot lend.
+
+It is one question with two halves, each defined once:
+
+- **A result lends** when it holds a reference: as its payload, as an element of a `pack`, or as an alternative of a `copack`, on either side and whatever the cv qualification. A `pack` or a `copack` returned by value hands over the references it holds.
+- **A piece expires** when the carrier is an rvalue and the piece owns something. A piece made of references only — the referent of a `just<T&>`, a reference alternative, a `pack` of references — is a handle, which owns nothing and lends in every value category. A `copack` is asked of each alternative, which the callback is handed alone.
+
+The operations are `transform`, `transform_error`, `and_then`, `or_else`, `recover`, `fail` and `filter`, on every carrier and on a bare `copack`, as members and through the pipeline. `tests/fn/rvalue_owner.cpp` holds each of them against the shapes of a piece, and the reject tests in `tests/fn/reject/` hold the members.
+
+Three limits:
+
+- The rule cannot tell a reference into the piece from one to something which outlives it, and refuses both: call the operation on a named carrier, or return by value.
+- It sees through `pack` and `copack`, the algebra's own shapes, and no further. A carrier held as a payload is an opaque value like any other type, so a result such as `expected<just<U&>, E>` is not refused: what it lends is not the library's to see, any more than what a `std::string_view` lends.
+- `optional` over a plain value stays a superset of `std::optional`: it keeps a reference returned to `transform` and an `optional<U&>` returned to `and_then`, from an rvalue too. Every other result answers to the rule, and so does an `optional` over a `pack` or a `copack`.
+
 ## libfn no longer defines `_HAS_CXX23` on MSVC — 19 December 2026
 
 The CMake targets and Conan recipe used to define `_HAS_CXX23` to suppress the global `unexpected` function in MSVC's `<eh.h>`. That let callers write `unexpected` after `using namespace pfn;` in C++20 mode.
@@ -9,6 +58,31 @@ The CMake targets and Conan recipe used to define `_HAS_CXX23` to suppress the g
 The macro also enabled C++23 code throughout the standard library while the compiler still targeted C++20. With MSVC 19.52, including `pfn/optional.hpp` pulled in `<charconv>` through `<format>` and failed to compile. C++20 callers can now resolve the ambiguity by [qualifying `unexpected` or importing it locally](README.md#msvc-compatibility-note).
 
 CMake now accepts `VALIDATE_CXX23=ON` with MSVC 19.52 or later.
+
+## `just` monadic members never fall back to another cv/ref overload — 31 October 2026
+
+`just<T>::transform` and `and_then` take the shape `choice`'s took on 24 October: unconstrained cv/ref overloads with body-deduced returns, asserting what they require. A callback which does not accept the payload in the operand's own cv/ref category makes the call ill-formed, including in a `requires`-expression. Before, the rvalue overloads dropped out of overload resolution and the `const &` overload took the call, handing the callback an lvalue into a temporary operand, so a lifetime-careful callback refusing rvalues could return a reference which dangled. Pipeline `transform` asks `fn::applicable_transform`, which now answers for a `just` from the payload rather than by probing the member.
+
+Reject tests in `tests/fn/reject/just_monadic.cpp` cover each fallback the members used to take, and the reference-result and result-type rejections which a `requires`-expression could not observe while the members answered as viable.
+
+## `optional<T&>` refuses pack and copack referents — 31 October 2026
+
+`fn::optional<T&>` no longer accepts a `pack` or `copack` referent, matching `just<T&>`. `fn::optional<copack<Ts...>&>` dispatched on its referent's active alternative, and `fn::optional<pack<Ts...>&>` expanded its referent's fields. How a reference to a product or a sum takes part in conjunction, disjunction and grading is unknown, so both are refused; issue #434 discusses the copack case. `pfn::optional<T&>` does not reject them, but `fn` and `pfn` types are not meant to be used together.
+
+## `just` holds lvalue references — 31 October 2026
+
+`just<T&>` now supports lvalue-reference payloads (issue #417), providing an always-engaged counterpart to `optional<T&>`. Referents must be object types other than arrays, in-place type tags, packs, or copacks. Rvalue-reference payloads remain unsupported, as in `optional` and `pack`.
+
+`just<T&>` follows `optional<T&>`: copy assignment and `emplace` rebind, comparisons compare the referents, and `value_type` is `T`. `value()` returns `T&` regardless of the carrier's value category or constness. Callable operations use that same reference, expanding tuple-like referents as `fn::apply` does. `apply_type` tags the payload with `std::in_place_type<T&>`.
+
+There is no default constructor. For an `int x`, `just{x}` still deduces `just<int>`; the explicit type tag in `just(std::in_place_type<int&>, x)` instead deduces `just<int&>`. As for `optional<T&>`, construction and `emplace` refuse a binding to a temporary, an xvalue of the referent type included: `just<int const&>{42}` does not compile.
+
+Composition follows these rules:
+
+- A `transform` callback returning a supported lvalue reference `U&` produces `just<U&>`, referring to the returned object. An rvalue owning `just` rejects such a result: it may refer into the payload, which expires with the carrier. `optional<T>` accepts it, as the standard specifies; `just` deliberately diverges.
+- Member and pipeline `and_then` accept callbacks returning `just<U&>`. When every branch of a choice returns the same `just<U&>` type, the result retains that type. Otherwise a `just<U&>` branch joins as the reference alternative `U&`, as an `optional<U&>` branch joins an optional: `{just<int&>, just<long>}` joins to `choice_for<int&, long>`, and `{just<int&>, just<int>}` to `choice_for<int, int&>`.
+- The products and sums that `&` and `|` build keep the reference, as they do for `optional<T&>`: `just<int&> & just<double>` is `just<pack<int&, double>>`, `just<int&> | just<int>` is `choice_for<int, int&>`, and `just<void>{} & just<int&>{x}` is `just<pack<int&>>`.
+- Copack references remain unsupported. `just<copack<Ts...>&>` would dispatch on the referent's active alternative, introducing control flow based on state the carrier does not own. Issue #434 discusses the tradeoffs and open questions. `transform` also rejects copack-reference results.
 
 ## `as_copack` and `as_choice` are deprecated — 25 October 2026
 

@@ -26,6 +26,7 @@ template <typename Fn, typename V>
 concept applicable_transform_error //
     = (some_expected<V> && (not some_copack<typename ::std::remove_cvref_t<V>::error_type>) && requires(Fn &&fn, V &&v) {
         { ::fn::apply(FWD(fn), FWD(v).error()) } -> convertible_to_unexpected;
+        requires detail::_admissible_map<Fn, decltype(FWD(v).error())>;
       }) || (some_expected<V> && some_copack<typename ::std::remove_cvref_t<V>::error_type> && requires(V &&v) {
         requires detail::_copack_transformable<Fn, decltype(FWD(v).error())>;
         requires convertible_to_expected<detail::_copack_transform_t<Fn, decltype(FWD(v).error())>,
