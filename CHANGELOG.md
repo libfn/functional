@@ -29,12 +29,12 @@ It is one question with two halves, each defined once:
 - **A result lends** when it holds a reference: as its payload, as an element of a `pack`, or as an alternative of a `copack`, on either side and whatever the cv qualification. A `pack` or a `copack` returned by value hands over the references it holds.
 - **A piece expires** when the carrier is an rvalue and the piece owns something. A piece made of references only — the referent of a `just<T&>`, a reference alternative, a `pack` of references — is a handle, which owns nothing and lends in every value category. A `copack` is asked of each alternative, which the callback is handed alone.
 
-The operations are `transform`, `transform_error`, `and_then`, `or_else`, `recover`, `fail` and `filter`, on every carrier, as members and through the pipeline. `tests/fn/rvalue_owner.cpp` holds each of them against the shapes of a piece, and the reject tests in `tests/fn/reject/` hold the members.
+The operations are `transform`, `transform_error`, `and_then`, `or_else`, `recover`, `fail` and `filter`, on every carrier and on a bare `copack`, as members and through the pipeline. `tests/fn/rvalue_owner.cpp` holds each of them against the shapes of a piece, and the reject tests in `tests/fn/reject/` hold the members.
 
 Three limits:
 
 - The rule cannot tell a reference into the piece from one to something which outlives it, and refuses both: call the operation on a named carrier, or return by value.
-- It sees through `pack` and `copack`, the algebra's own shapes, and no further. A carrier held as a payload is an atomic value, as Section 11 of TYPE_ALGEBRA.md has it, so a result such as `expected<just<U&>, E>` is not refused: what it lends is not the library's to see, any more than what a `std::string_view` lends.
+- It sees through `pack` and `copack`, the algebra's own shapes, and no further. A carrier held as a payload is an opaque value like any other type, so a result such as `expected<just<U&>, E>` is not refused: what it lends is not the library's to see, any more than what a `std::string_view` lends.
 - `optional` over a plain value stays a superset of `std::optional`: it keeps a reference returned to `transform` and an `optional<U&>` returned to `and_then`, from an rvalue too. Every other result answers to the rule, and so does an `optional` over a `pack` or a `copack`.
 
 ## libfn no longer defines `_HAS_CXX23` on MSVC — 19 December 2026

@@ -273,7 +273,7 @@ A `pack` stores multiple fields and supports the standard C++ tuple protocol (`g
 
 To explicitly lift scalar values into a `pack` (which is useful when conjoining scalars with other packs or copacks), use `fn::conjoin(...)` or `pack{x} & ...` - both hold scalar arguments by value. To store a **reference** use `fn::as_pack(x)` without template parameters - in this form it is deduction-only and preserves the value category of its arguments. Hence `as_pack(x)` on an lvalue `int x` yields `pack<int&>`, while `as_pack(42)` yields `pack<int>`. With a `copack` argument, `conjoin` produces a `copack`, as explained in Section 6.
 
-Spelling the template parameters instead (e.g., `as_pack<bool, int>(x, d)`) takes deduction out of the picture: each argument is passed as the type you named, enabling implicit conversions to happen at the call boundary. A reference element becomes something you ask for explicitly — `as_pack<int const&>(x)` yields `pack<int const&>` — and it binds only where no temporary is created: `as_pack<int const&>(42)` does not compile, and neither does `pack<int const&>{42}`, except with MSVC, where the braces of a `pack` still bind a temporary. Note that partial template spelling is not supported; all element types must be spelled out explicitly if template parameters are specified.
+Spelling the template parameters instead (e.g., `as_pack<bool, int>(x, d)`) takes deduction out of the picture: each argument is passed as the type you named, enabling implicit conversions to happen at the call boundary. A reference element becomes something you ask for explicitly — `as_pack<int const&>(x)` yields `pack<int const&>` — and it binds only where no temporary is created: `as_pack<int const&>(42)` does not compile, and neither does `pack<int const&>{42}`, except with MSVC, where the braces of a `pack` bind a temporary. Note that partial template spelling is not supported; all element types must be spelled out explicitly if template parameters are specified.
 
 <!-- sync-example-test-pack -->
 ```cpp
@@ -391,7 +391,7 @@ Key principles of mapping:
 - Over a `copack` side, an lvalue-reference result enters as a reference alternative, as `optional`'s `transform` yields `optional<T&>`; any other reference result, including one to a `pack` or a `copack`, enters as its value. As with `optional`'s `transform`, a reference into the callable's own state, such as a by-value capture of a temporary lambda, is not refused.
 - Over a plain side of `optional` or `just`, an lvalue-reference result `U&` yields `optional<U&>` or `just<U&>`, and a reference to a `pack` or a `copack` is refused.
 - A `pack` or a `copack` returned by value hands the references it holds to the result.
-- A result which holds a reference is refused where what the callback was handed expires with the call, as from an rvalue `just<T>`. Section 13 states the rule, which every operation taking a callback shares.
+- Whether a result which holds a reference is accepted also depends on the operand: an rvalue `just<T>` refuses one, and an rvalue `optional<T>` keeps `U&`. Section 13 states the rule and its one exception.
 - Applying `transform_error` to a carrier with no error side (such as `just` or `choice`) is ill-formed.
 - When a side is uninhabited (`copack<>`), transformation is well-formed but vacuous: the callback over `copack<>` is neither invoked nor instantiated. This applies to all of `optional<copack<>>`, `expected<copack<>, E>` and `expected<T, copack<>>`.
 - A `void` result is represented in a `copack` as `pack<>`. Over a plain side, only `expected` and `just` accept a `void` value result.
@@ -586,7 +586,7 @@ Because member `.and_then` cannot change carrier families (Section 3), its *Klei
 - All-`void` branches join to `void`; in mixed void and non-void branches, `void` contributes `pack<>`.
 - Callback results returning bare values require `transform` rather than `and_then`.
 
-A callback result which holds a reference is bound only where what the callback was handed outlives the call: an rvalue carrier which owns its payload can give it and cannot lend it. Section 13 states the rule, which every operation taking a callback shares.
+Whether a callback result which holds a reference is accepted depends on the operand as well. Section 13 states the rule and its one exception.
 
 The library formalizes this "same-kind" contract via the `fn::same_kind` concept, which lets generic templates probe whether two carrier types belong to the same monadic family with compatible error sides:
 
@@ -989,16 +989,16 @@ A reference of `libfn` operations, organized by channel and effect:
 - **`filter` and `fail`**: Enter an existing short-circuit state; the carrier must already support the failure state.
 - **Error-side operations** (such as `transform_error`, `or_else`, `recover`, and `inspect_error`): Require a carrier with an error or empty side. They are ill-formed on `just` and `choice`, and remain vacuously well-formed on `expected<T, copack<>>` (Section 10).
 
-### An rvalue carrier gives and does not lend
+### An rvalue owner gives and does not lend
 
-A carrier which owns what it holds can give it away when it is an rvalue, and cannot lend it: what it owns expires with the call. Seven operations hand their callback a piece of the carrier and store the result in the new one — `transform`, `transform_error`, `and_then`, `or_else`, `recover`, `fail` and `filter`. Each asks the same question, as a member and through the pipeline: does the result lend, and does the piece expire?
+A carrier which owns what it holds can give it away when it is an rvalue, and cannot lend it: what it owns expires with the call. Seven operations hand their callback a piece of the operand and store what the callback returns in the result — `transform`, `transform_error`, `and_then` and `or_else`; `recover`, whose callback's result becomes the value; `fail` and the error handler of `filter`, whose result becomes the error. A bare `copack`'s `transform` is an eighth. Each asks the same question, as a member and through the pipeline: does what the callback returns lend, and does the piece it was handed expire?
 
-- A result **lends** when it holds a reference: as its payload, as an element of a `pack` in it, or as an alternative of a `copack` in it, on the value or the error side. A `pack` or a `copack` returned by value hands over the references it holds. No other payload is looked into: a carrier held as a payload is an atomic value (Section 11), and what it lends stays the caller's to keep alive, as with a `std::string_view`.
-- A piece **expires** when the carrier is an rvalue and the piece owns something. A piece made of references only — the referent of a `just<T&>`, a reference alternative, a `pack` of references — is a handle: it owns nothing, and lends in every value category. A `copack` is asked of each alternative, which the callback is handed alone. A callback handed nothing, as the one `optional`'s `or_else` takes, is handed nothing which expires.
+- What a callback returns **lends** when it is an lvalue reference or holds one: as the payload of a returned carrier, as an element of a `pack`, or as an alternative of a `copack`, on the value or the error side. A `pack` or a `copack` returned by value hands over the references it holds. No other type is looked into. A carrier held as a payload, as in `expected<just<U&>, E>`, is an opaque value like any other, and what it lends stays the caller's to keep alive, as with a `std::string_view`.
+- A piece **expires** when the operand is an rvalue and the piece owns something. A piece made of references only — the referent of a `just<T&>` or an `optional<T&>`, a reference alternative, a `pack` of references — is a handle: it owns nothing, so it never expires. A callback handed nothing, as the one `optional`'s `or_else` takes, is handed nothing which expires.
 
-A result which lends from a piece which expires is refused. A reference to an object which outlives the call is not told apart from one into the piece, and is refused with it: call the operation on a named carrier, or return by value.
+A call is refused when what the callback returns lends and the piece it was handed expires. Over a `copack`, each alternative is judged with the branch which handles it, and one refused branch refuses the call: an rvalue `copack_for<int&, long>` may lend from the branch taking `int&`, and not from the branch taking `long`. A reference to an object which outlives the call is not told apart from one into the piece, and is refused with it; call the operation on a named operand, or return by value. Refused means the call does not compile, and the `fn::applicable_...` concept of the operation answers `false`.
 
-An `optional` over a plain value is the one exception, since it stays a superset of `std::optional`. It keeps a reference returned to `transform` and an `optional<U&>` returned to `and_then`, from an rvalue too, and the caller keeps the referent alive. Every other result, and an `optional` over a `pack` or a `copack`, answers to the rule.
+There is one exception, which keeps `optional` a superset of `std::optional`. On an rvalue `optional<T>`, where `T` is neither a `pack` nor a `copack`, `transform` keeps a `U&` its callback returns, as `optional<U&>`, and `and_then` keeps a returned `optional<U&>`. The caller keeps the referent alive. Anything else which lends is refused there too.
 
 ## 14. Laws as C++ equalities
 
@@ -1054,7 +1054,7 @@ The library respects C++ value mechanics:
 - Value categories (lvalue/rvalue) propagate strictly to callbacks.
 - Reference collapsing rules apply to carriers and their payloads.
 - Immovable and move-only payloads are supported in place.
-- Reference-bearing `pack<T&...>`, `copack<T&...>`, `optional<T&>` and `just<T&>` are supported. `optional<T&>`, `just<T&>`, the reference alternatives of `copack` and `choice`, and the reference elements of `pack` — however constructed: by its braces (MSVC excepted), by `as_pack` with spelled element types, or by `append(std::in_place_type<T&>, ...)` — refuse to bind a reference to a temporary, as C++26 `optional<T&>` does. Beyond that and the rvalue-carrier rule of Section 13, lifetime management of non-owning references remains with the caller.
+- Reference-bearing `pack<T&...>`, `copack<T&...>`, `optional<T&>` and `just<T&>` are supported. `optional<T&>`, `just<T&>`, the reference alternatives of `copack` and `choice`, and the reference elements of `pack` — however constructed: by its braces (MSVC excepted), by `as_pack` with spelled element types, or by `append(std::in_place_type<T&>, ...)` — refuse to bind a reference to a temporary, or to an xvalue of the referent type, as C++26 `optional<T&>` does. Beyond that and the rvalue-owner rule of Section 13, lifetime management of non-owning references remains with the caller.
 - `pack` compares element-wise, supporting equality and three-way comparison.
 - For reference-bearing `pack<T&...>`, `copack`, `optional<T&>` and `just<T&>`, comparison applies to the referents.
 - When deducing argument types, `as_pack` preserves scalar lvalues **as references**.
@@ -1139,7 +1139,7 @@ Index:
 
 **5. Elimination & Reference (Sections 12–15)**
    * **Section 12 (Multidispatch)**: Introduces the exit point from the algebra back to ordinary C++ values via `apply` and `apply_type`.
-   * **Sections 13–15 (Map, Laws, Mechanics)**: Synthesizes everything into a unified operational map, with the one rule its callback-taking operations share (an rvalue carrier gives and does not lend), compiler-checked monad/functor equations, and the underlying C++ standard rules preserving the model.
+   * **Sections 13–15 (Map, Laws, Mechanics)**: Synthesizes everything into a unified operational map, with the one rule shared by the operations which store a callback's result (an rvalue owner gives and does not lend), compiler-checked monad/functor equations, and the underlying C++ standard rules preserving the model.
 
 **6. Appendices (unnumbered)**
    * **Functional terminology**: The working vocabulary in one table, each term restating a concept the body already introduced.
