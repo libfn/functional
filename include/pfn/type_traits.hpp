@@ -28,32 +28,38 @@ template <class U>
 using _val_t = ::std::conditional_t<::std::is_reference_v<U> || _is_class_source<U> || ::std::is_array_v<U>, U,
                                     ::std::remove_cv_t<U>>;
 
-// The answer where the compiler lacks the builtin. A temporary is reported only where the binding
-// rules make one certain, never otherwise: a false report would reject valid code on these
-// compilers alone. A class source which is not reference-related to the referent may convert
-// through a conversion function, which a library check cannot see, so it is reported as creating
-// no temporary; so is any binding of a reference to an array.
+// A class source which is reference-related to the referent binds without consulting conversion
+// functions: a glvalue directly, a prvalue through its materialized temporary.
+template <class T, class U>
+constexpr inline bool _is_related_class_source
+    = _is_class_source<U>
+      && (::std::is_same_v<::std::remove_cvref_t<U>, ::std::remove_cvref_t<T>>
+          || ::std::is_base_of_v<::std::remove_cvref_t<T>, ::std::remove_cvref_t<U>>);
+
+// The answer where the compiler lacks the builtin. It errs towards reporting a temporary: a binding
+// is direct only where the library can see that it is, and every other possible binding is reported
+// as going through one. A report the standard would not make refuses valid code on these compilers
+// alone, and loudly. The opposite error would let a reference dangle in silence, in code which then
+// stops compiling when the compiler is upgraded.
 template <class T, class U, bool Converts> struct _emulated_impl : ::std::false_type {};
 
-// Without conversion functions, a binding goes through a temporary exactly when a reference to
-// const volatile, which binds no rvalue, cannot make it. An xvalue binds directly, so the probe
-// asks it as an lvalue of its type. A reference to an array is left out: compilers disagree on
-// binding one to a temporary array.
+// A binding is direct exactly when a reference to const volatile, which binds no rvalue, can make
+// it. An xvalue which is not of class type binds directly, so the probe asks it as an lvalue of its
+// type; a class source is asked as it is, since its conversion functions may differ by value
+// category. Two direct bindings are not seen, and are reported as temporaries: to the xvalue which
+// a conversion function returns, and through a conversion function which a reference to volatile
+// finds ambiguous with another.
 template <class T, class U, bool Converts>
-  requires ::std::is_reference_v<T> && (not ::std::is_array_v<::std::remove_reference_t<T>>)
-           && _binding<T, U, Converts>::value && (not _is_class_source<U>)
+  requires ::std::is_reference_v<T> && _binding<T, U, Converts>::value && (not _is_related_class_source<T, U>)
 struct _emulated_impl<T, U, Converts>
-    : ::std::bool_constant<not _binding<
-          ::std::remove_reference_t<T> const volatile &,
-          ::std::conditional_t<::std::is_rvalue_reference_v<U>, ::std::remove_reference_t<U> &, U>, Converts>::value> {
-};
+    : ::std::bool_constant<
+          not _binding<::std::remove_reference_t<T> const volatile &,
+                       ::std::conditional_t<::std::is_rvalue_reference_v<U> && (not _is_class_source<U>),
+                                            ::std::remove_reference_t<U> &, U>,
+                       Converts>::value> {};
 
-// A reference-related source binds without consulting conversion functions: a glvalue directly, a
-// prvalue through its materialized temporary.
 template <class T, class U, bool Converts>
-  requires ::std::is_reference_v<T> && _binding<T, U, Converts>::value && _is_class_source<U>
-           && (::std::is_same_v<::std::remove_cvref_t<U>, ::std::remove_cvref_t<T>>
-               || ::std::is_base_of_v<::std::remove_cvref_t<T>, ::std::remove_cvref_t<U>>)
+  requires ::std::is_reference_v<T> && _binding<T, U, Converts>::value && _is_related_class_source<T, U>
 struct _emulated_impl<T, U, Converts> : ::std::bool_constant<not ::std::is_reference_v<U>> {};
 
 template <class T, class U, bool Converts> struct _emulated_from_temporary : _emulated_impl<T, _val_t<U>, Converts> {};
@@ -95,9 +101,10 @@ constexpr inline bool _invocable_r<R, Fn, Args...>
  * `std::reference_constructs_from_temporary` as specified for C++23 ([meta.unary.prop]), for
  * C++20 compilers. Where the compiler provides `__reference_constructs_from_temporary` the answer
  * is the standard's; elsewhere (GCC 12, MSVC before Visual Studio 2026 18.6) it is a library
- * emulation which never reports a temporary that is not created, but misses one created by
- * converting a class source not reference-related to the referent, or one bound by a reference to
- * an array.
+ * emulation which errs towards reporting a temporary, so that a binding it refuses there is one
+ * the compiler could not be shown to make directly. It reports a temporary which is not created
+ * for a class source whose conversion function returns an xvalue, and for one whose conversion
+ * functions a reference to volatile finds ambiguous.
  *
  * @tparam T Reference type to initialize; a non-reference type answers `false`
  * @tparam U Type of the initializer; a non-reference type is a prvalue

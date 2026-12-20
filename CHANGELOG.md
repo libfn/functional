@@ -2,6 +2,12 @@
 
 Design history of libfn, newest first. The living documents — [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/) — describe only the present state of the design; when a decision makes an earlier idea obsolete, this file is where the transition is recorded and explained.
 
+## The temporary-detection emulation errs towards refusal — 20 December 2026
+
+Where the compiler lacks the builtins behind `pfn::reference_constructs_from_temporary` and `pfn::reference_converts_from_temporary` (GCC 12, MSVC before Visual Studio 2026 18.6), the library emulates them. The emulation reported a temporary only where one was certain, and so missed two: one created by a class's conversion function returning by value, and one bound by a reference to an array. Everything which asks the traits accepted such a binding there and left the reference dangling: `optional<T&>`, `just<T&>`, the reference alternatives of `copack` and `choice`, the reference elements of `pack`, and `pfn::invoke_r`. Compilers with the builtins refused the same code, so an upgrade broke the build over a bug which had been live all along.
+
+The rule is turned round. A binding is direct only where the library can see that it is, by a reference to `const volatile` making it, and every other possible binding is reported as going through a temporary. Both misses are gone. In exchange the emulation reports a temporary which is not created in two cases, and refuses valid code there: a class whose conversion function returns an xvalue, as `operator int&&()` does, and a class with conversion functions which a reference to volatile finds ambiguous. Both compile once the compiler has the builtins, so what an old compiler accepts is now a subset of what a new one does, and nothing comes to depend on a binding which only the old one allowed.
+
 ## A volatile `pack` or `copack` is refused wherever one would be stored — 20 December 2026
 
 A `volatile` or `const volatile` `pack` or `copack` is no longer admitted as a referent of `just<T&>` or `optional<T&>`, as a reference alternative of a `copack`, as an element of a `pack`, by value or by reference, or as the payload of an `optional` or an `expected`. The gates which refuse a reference to a `pack` or a `copack` tested only the unqualified and the `const` type, so a volatile one passed them.
@@ -20,7 +26,7 @@ Three consequences:
 
 - A named `pack<int const&> p{42};` was valid, because the language extends the temporary's lifetime to that of `p`. It is refused with the rest: the refusal is decided on types, which cannot tell it from the dangling case.
 - A `pack` alternative constructed in place, as in `copack<pack<int const&>>{std::in_place_type<pack<int const&>>, 42}`, is initialized by the same braces and is refused too.
-- The binding is judged by `pfn::reference_converts_from_temporary`, as for `optional<T&>` and `copack`. Where the compiler lacks the builtin behind it (GCC 12), the emulation misses a temporary created by converting a class through a conversion function. There a named `pack<int const&> p{c};`, where `c` converts to `int` by value, compiles and dangles; lifetime extension used to keep it alive. Compilers with the builtin refuse it.
+- The binding is judged by `pfn::reference_converts_from_temporary`, as for `optional<T&>` and `copack`. A named `pack<int const&> p{c};`, where `c` converts to `int` by value, used to be kept alive by lifetime extension, and is refused: through the holder's constructor it would dangle.
 
 MSVC is excepted, and behaves as before: its `pack` braces still bind a reference element to a temporary. Where brace elision reaches a base which has a constructor, MSVC reads a named arithmetic or enumeration constant as a prvalue, so `pack<int const&>{c}` for a `constexpr int c` would select the deleted overload, and nothing tells that reading from a real temporary. With MSVC the holder of a reference element therefore stays an aggregate, and `as_pack` with spelled element types remains the spelling which refuses a temporary.
 
