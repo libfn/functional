@@ -37,6 +37,28 @@ concept some_optional = detail::_some_optional<T>;
 
 namespace detail {
 
+// fn::optional stays a superset of std::optional. Over a plain value - neither of the algebra's own
+// shapes - a result of a shape the standard's optional has is kept, although an rvalue optional
+// lends by it: a reference from transform, an optional of a reference from and_then. Every other
+// result answers to the rule of the rest of the library (_admissible, in copack.hpp).
+template <typename T> constexpr inline bool _optional_plain = (not _some_pack<T>) && (not _some_copack<T>);
+
+template <typename T, typename Fn, typename V> constexpr inline bool _optional_admissible_map = _admissible_map<Fn, V>;
+template <typename T, typename Fn, typename V>
+  requires _optional_plain<T>
+constexpr inline bool _optional_admissible_map<T, Fn, V>
+    = ::std::is_lvalue_reference_v<typename _apply_result<Fn, V>::type> || _admissible_map<Fn, V>;
+
+template <typename R> constexpr inline bool _is_optional_of_reference = false;
+template <typename U> constexpr inline bool _is_optional_of_reference<::fn::optional<U &>> = true;
+
+template <typename T, typename Fn, typename V>
+constexpr inline bool _optional_admissible_bind = _admissible_bind<Fn, V>;
+template <typename T, typename Fn, typename V>
+  requires _optional_plain<T>
+constexpr inline bool _optional_admissible_bind<T, Fn, V>
+    = _is_optional_of_reference<::std::remove_cvref_t<typename _apply_result<Fn, V>::type>> || _admissible_bind<Fn, V>;
+
 // Packs and copacks are excluded as referents of optional<T&>: how a reference to a product or a
 // sum takes part in conjunction, disjunction and grading is an open question (issue #434).
 template <typename T>
@@ -921,11 +943,10 @@ public:
       noexcept(noexcept(_base::_and_then(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_and_then(::std::move(*this), FWD(f)))
   {
-    // An owner that is an rvalue can give and cannot lend - asked over a copack only, as a plain
-    // value follows std::optional, which keeps a reference result bound from an rvalue. Asserted in
-    // this body rather than in the engine: naming the engine in a declaration instantiates it to
-    // deduce the return type, which MSVC does for every overload, the unselected ones included.
-    static_assert((not some_copack<T>) || detail::_admissible_bind<F, T &&>,
+    // An owner that is an rvalue can give and cannot lend. Asserted in this body rather than in the
+    // engine: naming the engine in a declaration instantiates it to deduce the return type, which
+    // MSVC does for every overload, the unselected ones included.
+    static_assert(detail::_optional_admissible_bind<T, F, T &&>,
                   "a result holding a reference must not be bound from an alternative which expires with the call");
     return _base::_and_then(::std::move(*this), FWD(f));
   }
@@ -941,7 +962,7 @@ public:
       noexcept(noexcept(_base::_and_then(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_and_then(::std::move(*this), FWD(f)))
   {
-    static_assert((not some_copack<T>) || detail::_admissible_bind<F, T const &&>,
+    static_assert(detail::_optional_admissible_bind<T, F, T const &&>,
                   "a result holding a reference must not be bound from an alternative which expires with the call");
     return _base::_and_then(::std::move(*this), FWD(f));
   }
@@ -995,7 +1016,7 @@ public:
   constexpr auto transform(F &&f) &&                                    //
       noexcept(noexcept(_base::_transform(::std::move(*this), FWD(f)))) // extension
   {
-    static_assert(detail::_admissible_map<F, T &&>,
+    static_assert(detail::_optional_admissible_map<T, F, T &&>,
                   "a result holding a reference must not be made from a value which expires with the call");
     return _base::_transform(::std::move(*this), FWD(f));
   }
@@ -1009,7 +1030,7 @@ public:
   constexpr auto transform(F &&f) const &&                              //
       noexcept(noexcept(_base::_transform(::std::move(*this), FWD(f)))) // extension
   {
-    static_assert(detail::_admissible_map<F, T const &&>,
+    static_assert(detail::_optional_admissible_map<T, F, T const &&>,
                   "a result holding a reference must not be made from a value which expires with the call");
     return _base::_transform(::std::move(*this), FWD(f));
   }

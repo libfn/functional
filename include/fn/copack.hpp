@@ -188,11 +188,17 @@ struct _nothrow_copack_inject<To, Fn, Args...>
     : ::std::bool_constant<noexcept(To(::std::in_place_type<_collapsed_t<::std::invoke_result_t<Fn, Args...>>>,
                                        ::std::invoke(::std::declval<Fn>(), ::std::declval<Args>()...)))> {};
 
-// What a payload holds by reference, as far as the algebra sees into it: a reference, or one among
-// the elements of a pack and the alternatives of a copack, whatever their cv qualification. These
-// two are the algebra's own shapes, spliced and collapsed into the carrier. Any other type is an
-// opaque value - a carrier held as a payload included, which stays atomic - and may lend what the
-// library cannot see, as a string_view does.
+// An owner that is an rvalue can give and cannot lend. Every operation whose callback is handed a
+// piece of a carrier, and whose result is stored in the new one, asks the one question below:
+// does the result lend, and does what the callback was handed expire with the call? Each half is
+// defined once.
+//
+// The algebra sees into a payload as far as its own shapes go: a reference, or the elements of a
+// pack and the alternatives of a copack, whatever their cv qualification. These two are spliced and
+// collapsed into the carrier. Any other type is an opaque value - a carrier held as a payload
+// included, which stays atomic - and may lend, or own, what the library cannot see.
+
+// What a payload holds by reference
 template <typename T> constexpr inline bool _lent = ::std::is_lvalue_reference_v<T>;
 template <typename T>
   requires(not ::std::is_reference_v<T>) && (not ::std::is_same_v<T, ::std::remove_cv_t<T>>)
@@ -200,63 +206,74 @@ constexpr inline bool _lent<T> = _lent<::std::remove_cv_t<T>>;
 template <typename... Ts> constexpr inline bool _lent<::fn::pack<Ts...>> = (... || _lent<Ts>);
 template <typename... Ts> constexpr inline bool _lent<::fn::copack<Ts...>> = (... || _lent<Ts>);
 
-// A reference result must not refer into an argument which expires with the call: the alternative and
-// the extra arguments must be lvalues, and none of the latter a pack or copack, whose splicing copies
-// into a temporary pack. Asserted on the caller's categories rather than constrained on the callback's:
-// where an rvalue's && overload is not viable, its const & overload binds it instead, as pack's apply
-// does when handing a pack alternative's elements to the callback. The callable is not checked, as
-// optional's transform does not check it: no type tells a reference into its own state from one
-// through a captured reference. A pack or a copack returned by value is asked the same of the
-// references it holds, which become the result's own.
-template <typename R, typename Arg, typename... Args>
+// What a payload holds by value, and so takes with it when it expires
+template <typename T> constexpr inline bool _owned = not ::std::is_reference_v<T>;
+template <typename T>
+  requires(not ::std::is_reference_v<T>) && (not ::std::is_same_v<T, ::std::remove_cv_t<T>>)
+constexpr inline bool _owned<T> = _owned<::std::remove_cv_t<T>>;
+template <typename... Ts> constexpr inline bool _owned<::fn::pack<Ts...>> = (... || _owned<Ts>);
+template <typename... Ts> constexpr inline bool _owned<::fn::copack<Ts...>> = (... || _owned<Ts>);
+
+// Whether an argument handed to a callback expires with the call: it is not an lvalue, and it owns
+// something. An rvalue pack of references hands the callback lvalues which outlive it.
+template <typename Arg>
+constexpr inline bool _expiring = (not ::std::is_lvalue_reference_v<Arg>) && _owned<::std::remove_cvref_t<Arg>>;
+
+// Whether a callback result lends, by what becomes of it. A mapped result becomes the payload of
+// its side: a reference which collapses to one, or a pack or a copack holding one. A bound result
+// is a carrier, which lends what either of its sides holds by reference.
+struct _mapped final {};
+struct _bound final {};
+
+template <typename R> constexpr inline bool _carrier_lends = false;
+template <typename T> constexpr inline bool _carrier_lends<::fn::just<T>> = _lent<T>;
+template <typename T> constexpr inline bool _carrier_lends<::fn::optional<T>> = _lent<T>;
+template <typename T, typename E> constexpr inline bool _carrier_lends<::fn::expected<T, E>> = _lent<T> || _lent<E>;
+
+template <typename How, typename R> constexpr inline bool _result_lends = false;
+template <typename R>
+constexpr inline bool _result_lends<_mapped, R>
+    = ::std::is_lvalue_reference_v<_collapsed_t<R>> || _lent<::std::remove_cvref_t<R>>;
+template <typename R> constexpr inline bool _result_lends<_bound, R> = _carrier_lends<::std::remove_cvref_t<R>>;
+
+// The question. A reference to something which outlives the call is not told apart from one into
+// an expiring argument, and is refused with it: no type tells them apart. The callable is not
+// asked either, as optional's transform does not ask it. Asked of a callback already known to be
+// applicable on V; a copack is asked of each alternative, which the callback is handed alone.
+template <typename How, typename Fn, typename... V>
+constexpr inline bool _admissible
+    = (not _result_lends<How, typename ::fn::detail::_apply_result<Fn, V...>::type>) || (not(... || _expiring<V>));
+
+template <typename How, typename Fn, typename Self, typename T> constexpr inline bool _admissible_each = false;
+template <typename How, typename Fn, typename Self, template <typename...> typename Tpl, typename... Ts>
+constexpr inline bool _admissible_each<How, Fn, Self, Tpl<Ts...>>
+    = (... && _admissible<How, Fn, apply_const_lvalue_t<Self, Ts>>);
+
+template <typename How, typename Fn, typename V>
+  requires _some_copack<::std::remove_cvref_t<V>>
+constexpr inline bool _admissible<How, Fn, V> = _admissible_each<How, Fn, V, ::std::remove_cvref_t<V>>;
+
+template <typename Fn, typename... V> constexpr inline bool _admissible_map = _admissible<_mapped, Fn, V...>;
+template <typename Fn, typename... V> constexpr inline bool _admissible_bind = _admissible<_bound, Fn, V...>;
+
+// Where the result is converted into a side the carrier already has, as recover, fail and filter
+// convert theirs: it lends only if that side can hold a reference
+template <typename Side, typename Fn, typename... V>
+constexpr inline bool _admissible_into = (not _lent<Side>) || _admissible_map<Fn, V...>;
+
+// copack::transform also takes extra arguments, handed to every alternative's callback. One expires
+// unless it is an lvalue, and a pack or a copack among them is spliced through a temporary pack.
+template <typename Arg>
+constexpr inline bool _expiring_extra = (not ::std::is_lvalue_reference_v<Arg>) || _some_pack<Arg> || _some_copack<Arg>;
+
+template <typename Fn, typename Alt, typename... Args>
 constexpr inline bool _admissible_result
-    = ((not ::std::is_reference_v<_collapsed_t<R>>) && (not _lent<::std::remove_cvref_t<R>>))
-      || (::std::is_lvalue_reference_v<Arg> && ...
-          && (::std::is_lvalue_reference_v<Args> && not _some_pack<Args> && not _some_copack<Args>));
+    = (not _result_lends<_mapped, typename ::fn::detail::_apply_result<Fn, Alt, Args...>::type>)
+      || (not(_expiring<Alt> || ... || _expiring_extra<Args>));
 template <typename Fn, typename Self, typename T, typename... Args> constexpr inline bool _admissible_results = false;
 template <typename Fn, typename Self, template <typename...> typename Tpl, typename... Ts, typename... Args>
 constexpr inline bool _admissible_results<Fn, Self, Tpl<Ts...>, Args...>
-    = (...
-       && _admissible_result<typename ::fn::detail::_apply_result<Fn, apply_const_lvalue_t<Self, Ts>, Args...>::type,
-                             apply_const_lvalue_t<Self, Ts>, Args...>);
-
-// The same rule where a plain side is mapped, and the result is a pack or a copack returned by
-// value: the references it holds become the carrier's own. Asked of a callback already known to be
-// applicable on V. A copack side is not asked here: its own transform asks each alternative above.
-template <typename Fn, typename V>
-constexpr inline bool _admissible_map
-    = (not _lent<::std::remove_cvref_t<typename ::fn::detail::_apply_result<Fn, V>::type>>)
-      || ::std::is_lvalue_reference_v<V>;
-template <typename Fn, typename V>
-  requires _some_copack<::std::remove_cvref_t<V>>
-constexpr inline bool _admissible_map<Fn, V> = true;
-
-// The same rule for a bind, whose callback returns a carrier: an owner that is an rvalue can give
-// and cannot lend. A carrier lends what it holds by reference on either side, as _lent sees it, so
-// such a result must not be made from an argument which expires with the call. As above, a
-// reference to something which outlives the call is not told apart, and is refused with it.
-template <typename R> constexpr inline bool _lends = false;
-template <typename T> constexpr inline bool _lends<::fn::just<T>> = _lent<T>;
-template <typename T> constexpr inline bool _lends<::fn::optional<T>> = _lent<T>;
-template <typename T, typename E> constexpr inline bool _lends<::fn::expected<T, E>> = _lent<T> || _lent<E>;
-
-template <typename R, typename... Args>
-constexpr inline bool _admissible_bind_result
-    = (not _lends<::std::remove_cvref_t<R>>) || (... && ::std::is_lvalue_reference_v<Args>);
-template <typename Fn, typename Self, typename T> constexpr inline bool _admissible_bind_results = false;
-template <typename Fn, typename Self, template <typename...> typename Tpl, typename... Ts>
-constexpr inline bool _admissible_bind_results<Fn, Self, Tpl<Ts...>>
-    = (...
-       && _admissible_bind_result<typename ::fn::detail::_apply_result<Fn, apply_const_lvalue_t<Self, Ts>>::type,
-                                  apply_const_lvalue_t<Self, Ts>>);
-
-// Asked of a callback already known to be applicable on V - a payload, or a copack of them
-template <typename Fn, typename... V>
-constexpr inline bool _admissible_bind
-    = _admissible_bind_result<typename ::fn::detail::_apply_result<Fn, V...>::type, V...>;
-template <typename Fn, typename V>
-  requires _some_copack<::std::remove_cvref_t<V>>
-constexpr inline bool _admissible_bind<Fn, V> = _admissible_bind_results<Fn, V, ::std::remove_cvref_t<V>>;
+    = (... && _admissible_result<Fn, apply_const_lvalue_t<Self, Ts>, Args...>);
 
 template <typename To, typename Fn> struct _copack_injector final {
   Fn fn;

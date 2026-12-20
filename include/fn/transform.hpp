@@ -48,7 +48,8 @@ concept applicable_transform //
         {
           ::fn::apply(FWD(fn), FWD(v).value())
         } -> convertible_to_optional;
-        requires detail::_admissible_map<Fn, decltype(FWD(v).value())>;
+        requires detail::_optional_admissible_map<typename ::std::remove_cvref_t<V>::value_type, Fn,
+                                                  decltype(FWD(v).value())>;
       }) || (some_optional<V> && some_copack<typename ::std::remove_cvref_t<V>::value_type> && requires(V &&v) {
         requires detail::_copack_transformable<Fn, decltype(FWD(v).value())>;
         requires convertible_to_optional<detail::_copack_transform_t<Fn, decltype(FWD(v).value())>>;
