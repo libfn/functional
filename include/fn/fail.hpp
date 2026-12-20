@@ -31,6 +31,8 @@ concept applicable_fail //
           ::fn::apply(FWD(fn), FWD(v).value())
         } -> ::std::convertible_to<typename ::std::remove_cvref_t<V>::error_type>;
         requires detail::_relocatable_error<V>; // the error branch carries the existing error over
+        // An owner that is an rvalue can give and cannot lend
+        requires detail::_admissible_into<typename ::std::remove_cvref_t<V>::error_type, Fn, decltype(FWD(v).value())>;
       }) || (some_expected_void<V> && requires(Fn &&fn) {
         { ::fn::apply(FWD(fn)) } -> ::std::convertible_to<typename ::std::remove_cvref_t<V>::error_type>;
         requires detail::_relocatable_error<V>;
@@ -46,7 +48,8 @@ concept applicable_fail //
  * carries it over. On `optional` the callback observes the value, and must return `void`; the
  * result is empty. Rejected on the identity carriers, which have no failure state to enter; over
  * an uninhabited value side the operand passes through and the callback is neither invoked nor
- * instantiated.
+ * instantiated. Where the error type holds a reference, a result which lends is refused from an
+ * rvalue `expected` which owns its value: the value expires with the call.
  *
  * Use through the `fn::fail` nielbloid.
  */
