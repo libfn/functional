@@ -1017,7 +1017,9 @@ template <typename Tag, typename Cp, typename Fn>
  * Where a bare `copack` is self-flattening data, a choice is an atom: mapping keeps a returned
  * choice whole, and only `and_then` joins the branches' justs into one. The alternatives obey the
  * same canonical form as `copack`'s - flat, unique, sorted -
- * so spell `choice_for`. A structural type when the alternatives are.
+ * so spell `choice_for`. A structural type when the alternatives are. `const` reaches a reference
+ * alternative as it does in the copack: a `const choice<T&>` hands out `T const&`, where a
+ * `const just<T&>` hands out `T&`.
  *
  * @tparam Ts The alternatives - flat, unique and sorted in the canonical order
  */

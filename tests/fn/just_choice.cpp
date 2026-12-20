@@ -434,6 +434,16 @@ TEST_CASE("choice non-monadic functionality", "[choice]")
         return a.get_ptr<int &>() == &x;
       }());
 
+      // const reaches a reference alternative, as in a const copack: a const choice hands out
+      // T const&, where a const just<T&> hands out T&
+      static_assert([] {
+        constexpr auto is_const = [](auto &&v) { return std::is_const_v<std::remove_reference_t<decltype(v)>>; };
+        int x = 1;
+        choice<int &> a{x};
+        fn::just<int &> j{x};
+        return std::as_const(a).apply(is_const) && not a.apply(is_const) && not std::as_const(j).apply(is_const);
+      }());
+
       // a temporary never binds: the converting constructor is deleted for it, as copack's is
       using CR = choice<int const &>;
       static_assert(not std::is_constructible_v<CR, int>);
