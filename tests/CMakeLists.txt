@@ -175,6 +175,12 @@ set(TESTS_FN_REJECT_SOURCES
     fn/reject/pack_reference.cpp
 )
 
+# MSVC keeps the aggregate holder for a reference element of a pack (fn/detail/pack_impl.hpp), so it
+# refuses none of these bindings
+if (CMAKE_CXX_COMPILER_ID STREQUAL "MSVC")
+    list(REMOVE_ITEM TESTS_FN_REJECT_SOURCES fn/reject/pack_reference.cpp)
+endif()
+
 # Generate separate target for each individual test source
 foreach(mode 20 23 26)
     if (NOT VALIDATE_CXX23 AND mode EQUAL 23)

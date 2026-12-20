@@ -35,9 +35,11 @@ concept some_pack = detail::_some_pack<T>;
  * pack propagates its const onto reference elements, handing out read-only views of the
  * referenced data. A reference element refuses a binding to a temporary, as `optional<T&>` does;
  * the binding is judged by `pfn::reference_converts_from_temporary`, inheriting its emulation
- * where the compiler lacks the builtin. `pack<>` is the nullary product, the algebra's unit: a
- * value that exists and holds nothing, where the uninhabited `copack<>` is the zero. A structural
- * type when its elements are, so a constexpr pack can be used as a template parameter.
+ * where the compiler lacks the builtin. With MSVC the braces of a pack refuse nothing, and
+ * `as_pack` with spelled element types is the spelling which does. `pack<>` is the nullary
+ * product, the algebra's unit: a value that exists and holds nothing, where the uninhabited
+ * `copack<>` is the zero. A structural type when its elements are, so a constexpr pack can be used
+ * as a template parameter.
  *
  * @tparam Ts Element types; values or lvalue references, never rvalue references
  */

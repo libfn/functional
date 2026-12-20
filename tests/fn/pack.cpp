@@ -124,7 +124,8 @@ struct Derived : Base {};
 // structural type, and special members composed from the elements' own. A constructor added
 // anywhere else in the stack would change all of it in silence; these assertions fail instead.
 // The holder of a reference element is the exception: its constructor refuses a temporary, and the
-// sections below hold it to changing nothing else.
+// sections below hold it to changing nothing else. MSVC keeps the aggregate holder there too, and
+// refuses nothing (fn/detail/pack_impl.hpp).
 TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
 {
   using fn::pack;
@@ -132,7 +133,7 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
   SECTION("aggregates")
   {
     static_assert(std::is_aggregate_v<fn::detail::_element<0, int>>);
-    static_assert(not std::is_aggregate_v<fn::detail::_element<1, int &>>);
+    static_assert(std::is_aggregate_v<fn::detail::_element<1, int &>> != fn::detail::_element_refuses_temporary);
     static_assert(std::is_aggregate_v<fn::detail::_element<2, void (&)()>>);
     static_assert(std::is_aggregate_v<fn::detail::pack_impl<std::index_sequence<0, 1>, int, int &>>);
     static_assert(std::is_aggregate_v<pack<>>);
@@ -165,9 +166,10 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
     static_assert(fn::get<0>(fns)(1) == 2);
     static_assert(fn::get<1>(fns)(1.5) == 1.5);
     // a temporary is refused: a prvalue, an xvalue, or the result of a conversion
-    static_assert(not braced<pack<int const &>, int>);
-    static_assert(not braced<pack<int const &>, int &&>);
-    static_assert(not braced<pack<int const &>, long &>);
+    constexpr bool refuses = fn::detail::_element_refuses_temporary;
+    static_assert(not refuses || not braced<pack<int const &>, int>);
+    static_assert(not refuses || not braced<pack<int const &>, int &&>);
+    static_assert(not refuses || not braced<pack<int const &>, long &>);
     static_assert(not braced<pack<int &>, int const &>); // would drop const
     // a value element beside it is still initialized in place
     struct Pinned final {

@@ -12,9 +12,11 @@ Three consequences:
 
 - A named `pack<int const&> p{42};` was valid, because the language extends the temporary's lifetime to that of `p`. It is refused with the rest: the refusal is decided on types, which cannot tell it from the dangling case.
 - A `pack` alternative constructed in place, as in `copack<pack<int const&>>{std::in_place_type<pack<int const&>>, 42}`, is initialized by the same braces and is refused too.
-- The binding is judged by `pfn::reference_converts_from_temporary`, as for `optional<T&>` and `copack`. Where the compiler lacks the builtin behind it (GCC 12, MSVC before Visual Studio 2026 18.6), the emulation misses a temporary created by converting a class through a conversion function. On those compilers a named `pack<int const&> p{c};`, where `c` converts to `int` by value, compiles and dangles; lifetime extension used to keep it alive. Compilers with the builtin refuse it.
+- The binding is judged by `pfn::reference_converts_from_temporary`, as for `optional<T&>` and `copack`. Where the compiler lacks the builtin behind it (GCC 12), the emulation misses a temporary created by converting a class through a conversion function. There a named `pack<int const&> p{c};`, where `c` converts to `int` by value, compiles and dangles; lifetime extension used to keep it alive. Compilers with the builtin refuse it.
 
-`as_pack` with spelled element types is no longer the only safe spelling of a reference element, as the entry of 25 October on `as_copack` had it.
+MSVC is excepted, and behaves as before: its `pack` braces still bind a reference element to a temporary. Where brace elision reaches a base which has a constructor, MSVC reads a named arithmetic or enumeration constant as a prvalue, so `pack<int const&>{c}` for a `constexpr int c` would select the deleted overload, and nothing tells that reading from a real temporary. With MSVC the holder of a reference element therefore stays an aggregate, and `as_pack` with spelled element types remains the spelling which refuses a temporary.
+
+Elsewhere `as_pack` with spelled element types is no longer the only safe spelling of a reference element, as the entry of 25 October on `as_copack` had it.
 
 Reject tests are in `tests/fn/reject/pack_reference.cpp`.
 
