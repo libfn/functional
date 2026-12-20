@@ -336,9 +336,6 @@ template <typename T, typename E> struct _expected_base : ::pfn::detail::_expect
   {
     using dispatch = ::fn::detail::_and_then_dispatch<E, Fn, decltype(_pfn_base::_value(FWD(self)))>;
     using type = typename dispatch::type;
-    // An owner that is an rvalue can give and cannot lend
-    static_assert(::fn::detail::_admissible_bind<Fn, decltype(_pfn_base::_value(FWD(self)))>,
-                  "a result holding a reference must not be bound from a value which expires with the call");
     if constexpr (::fn::detail::_is_hetero_join<dispatch>) {
       if (self.has_value())
         return ::fn::detail::_join_expected_apply<::fn::detail::_joining_expected_tag<::fn::expected, E>>(
@@ -453,9 +450,6 @@ template <typename T, typename E> struct _expected_base : ::pfn::detail::_expect
   {
     using dispatch = ::fn::detail::_or_else_dispatch<T, Fn, decltype(_pfn_base::_error(FWD(self)))>;
     using type = typename dispatch::type;
-    // An owner that is an rvalue can give and cannot lend
-    static_assert(::fn::detail::_admissible_bind<Fn, decltype(_pfn_base::_error(FWD(self)))>,
-                  "a result holding a reference must not be bound from an error which expires with the call");
     if constexpr (::fn::detail::_is_hetero_join<dispatch>) {
       if (self.has_value()) {
         if constexpr (::std::is_void_v<T>)
@@ -1469,6 +1463,11 @@ public:
       noexcept(noexcept(_base::_and_then(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_and_then(::std::move(*this), FWD(f)))
   {
+    // An owner that is an rvalue can give and cannot lend. Asserted in this body rather than in the
+    // engine: naming the engine in a declaration instantiates it to deduce the return type, which
+    // MSVC does for every overload, the unselected ones included.
+    static_assert(detail::_admissible_bind<F, T &&>,
+                  "a result holding a reference must not be bound from a value which expires with the call");
     return _base::_and_then(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -1483,6 +1482,8 @@ public:
       noexcept(noexcept(_base::_and_then(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_and_then(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_admissible_bind<F, T const &&>,
+                  "a result holding a reference must not be bound from a value which expires with the call");
     return _base::_and_then(::std::move(*this), FWD(f));
   }
 
@@ -1512,6 +1513,8 @@ public:
       noexcept(noexcept(_base::_or_else(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_or_else(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_admissible_bind<F, Err &&>,
+                  "a result holding a reference must not be bound from an error which expires with the call");
     return _base::_or_else(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -1526,6 +1529,8 @@ public:
       noexcept(noexcept(_base::_or_else(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_or_else(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_admissible_bind<F, Err const &&>,
+                  "a result holding a reference must not be bound from an error which expires with the call");
     return _base::_or_else(::std::move(*this), FWD(f));
   }
 
@@ -2174,6 +2179,8 @@ public:
       noexcept(noexcept(_base::_or_else(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_or_else(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_admissible_bind<F, Err &&>,
+                  "a result holding a reference must not be bound from an error which expires with the call");
     return _base::_or_else(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -2188,6 +2195,8 @@ public:
       noexcept(noexcept(_base::_or_else(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_or_else(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_admissible_bind<F, Err const &&>,
+                  "a result holding a reference must not be bound from an error which expires with the call");
     return _base::_or_else(::std::move(*this), FWD(f));
   }
 

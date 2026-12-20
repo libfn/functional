@@ -240,10 +240,6 @@ template <typename T> struct _optional_base : ::pfn::detail::_optional_base<T, o
     using dispatch = ::fn::detail::_optional_and_then_dispatch<Fn, decltype(*FWD(self))>;
     using type = ::std::remove_cvref_t<typename dispatch::type>;
     static_assert(_is_some_optional<type &>);
-    // An owner that is an rvalue can give and cannot lend. Asked over a copack only: a plain value
-    // follows std::optional, which keeps a reference result bound from an rvalue.
-    static_assert((not _some_copack<T>) || ::fn::detail::_admissible_bind<Fn, decltype(*FWD(self))>,
-                  "a result holding a reference must not be bound from an alternative which expires with the call");
     if (self.has_value()) {
       if constexpr (::fn::detail::_is_hetero_join<dispatch>)
         // heterogeneous optional branches: the join announced `type`, every branch converts into
@@ -925,6 +921,12 @@ public:
       noexcept(noexcept(_base::_and_then(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_and_then(::std::move(*this), FWD(f)))
   {
+    // An owner that is an rvalue can give and cannot lend - asked over a copack only, as a plain
+    // value follows std::optional, which keeps a reference result bound from an rvalue. Asserted in
+    // this body rather than in the engine: naming the engine in a declaration instantiates it to
+    // deduce the return type, which MSVC does for every overload, the unselected ones included.
+    static_assert((not some_copack<T>) || detail::_admissible_bind<F, T &&>,
+                  "a result holding a reference must not be bound from an alternative which expires with the call");
     return _base::_and_then(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -939,6 +941,8 @@ public:
       noexcept(noexcept(_base::_and_then(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_and_then(::std::move(*this), FWD(f)))
   {
+    static_assert((not some_copack<T>) || detail::_admissible_bind<F, T const &&>,
+                  "a result holding a reference must not be bound from an alternative which expires with the call");
     return _base::_and_then(::std::move(*this), FWD(f));
   }
 
