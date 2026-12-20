@@ -30,7 +30,12 @@ template <::std::size_t I, typename T> struct _element {
 // optional<T&> does. The pack stays an aggregate - a base of an aggregate need not be one - so its
 // braces still initialize every other element in place; only this element's initializer goes
 // through a constructor, where the refusal is a deleted overload rather than a missing one.
-template <::std::size_t I, typename T> struct _element<I, T &> {
+// A reference to a function is left to the aggregate holder above: it binds only a function
+// lvalue, never a temporary, and there the element's type resolves an overload set, which the
+// deduction below cannot.
+template <::std::size_t I, typename T>
+  requires ::std::is_object_v<T>
+struct _element<I, T &> {
   T &v;
 
   // Copy-initialization, as aggregate initialization of a reference member performs

@@ -133,6 +133,7 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
   {
     static_assert(std::is_aggregate_v<fn::detail::_element<0, int>>);
     static_assert(not std::is_aggregate_v<fn::detail::_element<1, int &>>);
+    static_assert(std::is_aggregate_v<fn::detail::_element<2, void (&)()>>);
     static_assert(std::is_aggregate_v<fn::detail::pack_impl<std::index_sequence<0, 1>, int, int &>>);
     static_assert(std::is_aggregate_v<pack<>>);
     static_assert(std::is_aggregate_v<pack<int, int &, int const, std::string>>);
@@ -158,6 +159,11 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
     static_assert(braced<pack<int const &>, int const &>);
     static_assert(braced<pack<Base &>, Derived &>);
     static_assert(braced<pack<void (&)()>, void (&)()>);
+    // a reference to a function keeps the aggregate holder, where the element's type resolves an
+    // overload set
+    constexpr pack<int (&)(int), double (&)(double)> fns{overloaded, overloaded};
+    static_assert(fn::get<0>(fns)(1) == 2);
+    static_assert(fn::get<1>(fns)(1.5) == 1.5);
     // a temporary is refused: a prvalue, an xvalue, or the result of a conversion
     static_assert(not braced<pack<int const &>, int>);
     static_assert(not braced<pack<int const &>, int &&>);
