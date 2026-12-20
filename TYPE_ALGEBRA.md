@@ -390,6 +390,7 @@ Key principles of mapping:
 - Heterogeneous results inside `transform` or `transform_error` form a normalized `copack` (grading, Section 9).
 - Over a `copack` side, an lvalue-reference result enters as a reference alternative, as `optional`'s `transform` yields `optional<T&>`; any other reference result, including one to a `pack` or a `copack`, enters as its value. A reference result that could refer into an argument expiring with the call, such as an alternative of an rvalue `copack`, is ill-formed. As with `optional`'s `transform`, a reference into the callable's own state, such as a by-value capture of a temporary lambda, is not refused.
 - Over a plain side of `optional` or `just`, an lvalue-reference result `U&` yields `optional<U&>` or `just<U&>`, and a reference to a `pack` or a `copack` is refused. An rvalue `just<T>` also refuses `U&`: unlike `just<T&>` it owns its payload, which expires with the carrier, so it can give the payload and cannot lend it. An rvalue `optional<T>` keeps the reference, as C++26 specifies, and the caller keeps the referent alive.
+- A `pack` or a `copack` returned by value hands the references it holds to the result. `transform` and `transform_error` on an rvalue carrier refuse such a result where it holds one, as `and_then` does (Section 8).
 - Applying `transform_error` to a carrier with no error side (such as `just` or `choice`) is ill-formed.
 - When a side is uninhabited (`copack<>`), transformation is well-formed but vacuous: the callback over `copack<>` is neither invoked nor instantiated. This applies to all of `optional<copack<>>`, `expected<copack<>, E>` and `expected<T, copack<>>`.
 - A `void` result is represented in a `copack` as `pack<>`. Over a plain side, only `expected` and `just` accept a `void` value result.
@@ -584,7 +585,7 @@ Because member `.and_then` cannot change carrier families (Section 3), its *Klei
 - All-`void` branches join to `void`; in mixed void and non-void branches, `void` contributes `pack<>`.
 - Callback results returning bare values require `transform` rather than `and_then`.
 
-An rvalue carrier which owns its payload can give it and cannot lend it. A callback result *holds a reference* when its payload is `U&`, or when a `copack` on its value or error side has a reference alternative. `and_then`, member or pipeline, accepts such a result only where what the callback was handed outlives the call:
+An rvalue carrier which owns its payload can give it and cannot lend it. A callback result *holds a reference* when one is its payload, an element of a `pack` in it, or an alternative of a `copack` in it, on the value or the error side. No other payload is looked into: a carrier held as a payload is an atomic value (Section 11), and what it lends stays the caller's to keep alive, as with a `std::string_view`. `and_then`, member or pipeline, accepts such a result only where what the callback was handed outlives the call:
 
 - from an lvalue carrier;
 - from a `just<T&>` in any value category, since it owns nothing;

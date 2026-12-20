@@ -77,6 +77,20 @@ void transform_reference_result()
 #ifdef LIBFN_REJECT_transform_crvalue_reference_result
   (void)std::move(c).transform(cref);
 #endif
+
+  // a pack or a copack returned by value hands over the references it holds
+  constexpr auto alt = [](int const &i) { return fn::copack<int const &>{i}; };
+  constexpr auto elem = [](int const &i) { return fn::as_pack<int const &>(i); };
+
+  (void)o.transform(alt);
+#ifdef LIBFN_REJECT_transform_rvalue_reference_alternative_value_result
+  (void)std::move(o).transform(alt);
+#endif
+
+  (void)o.transform(elem);
+#ifdef LIBFN_REJECT_transform_rvalue_reference_element_value_result
+  (void)std::move(o).transform(elem);
+#endif
 }
 
 // A result holding a reference must not be bound from the payload of a temporary just.
@@ -101,6 +115,16 @@ void and_then_reference_result()
 #ifdef LIBFN_REJECT_and_then_rvalue_reference_alternative_result
   (void)std::move(o).and_then(alt);
 #endif
+
+  constexpr auto elem = [](int const &i) { return fn::just<fn::pack<int const &>>{fn::as_pack<int const &>(i)}; };
+
+  (void)o.and_then(elem);
+#ifdef LIBFN_REJECT_and_then_rvalue_reference_element_result
+  (void)std::move(o).and_then(elem);
+#endif
+
+  // a carrier held as a payload is an opaque value: what it lends is not seen
+  (void)std::move(o).and_then([](int const &i) { return fn::just<fn::just<int const &>>{fn::just<int const &>{i}}; });
 }
 
 // just<copack<>> has no alternative to hold.

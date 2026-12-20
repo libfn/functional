@@ -44,4 +44,20 @@ void and_then_reference_result()
 #ifdef LIBFN_REJECT_and_then_rvalue_reference_error_result
   (void)std::move(g).and_then(err);
 #endif
+
+  // a cv-qualified copack and the elements of a pack are seen through
+  using Q = fn::expected<fn::copack<int const &> const, Error>;
+  using P = fn::expected<fn::pack<int const &>, Error>;
+  constexpr auto qual = [](int const &i) { return Q{fn::copack<int const &>{i}}; };
+  constexpr auto elem = [](int const &i) { return P{fn::as_pack<int const &>(i)}; };
+
+  (void)o.and_then(qual);
+#ifdef LIBFN_REJECT_and_then_rvalue_qualified_reference_alternative_result
+  (void)std::move(o).and_then(qual);
+#endif
+
+  (void)o.and_then(elem);
+#ifdef LIBFN_REJECT_and_then_rvalue_reference_element_result
+  (void)std::move(o).and_then(elem);
+#endif
 }

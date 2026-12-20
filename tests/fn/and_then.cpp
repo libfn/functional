@@ -1749,6 +1749,14 @@ TEST_CASE("and_then joins heterogeneous expected branches", "[and_then][expected
     static_assert(fn::applicable_and_then_across<decltype(fnOpt), JR>);
     // an owned result is given
     static_assert(fn::applicable_and_then<decltype(fnOwned), J>);
+    // the elements of a pack are seen through, as the alternatives of a copack are ...
+    constexpr auto fnElem = [](int const &i) { return fn::just<fn::pack<int const &>>{fn::as_pack<int const &>(i)}; };
+    static_assert(fn::applicable_and_then<decltype(fnElem), J &>);
+    static_assert(not fn::applicable_and_then<decltype(fnElem), J>);
+    // ... and a carrier held as a payload is an opaque value: what it lends is not seen
+    constexpr auto fnNested
+        = [](int const &i) { return fn::just<fn::optional<int const &>>{fn::optional<int const &>{i}}; };
+    static_assert(fn::applicable_and_then<decltype(fnNested), J>);
 
     // a choice asks each alternative: an owned one of an rvalue choice expires, a reference one
     // does not

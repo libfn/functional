@@ -188,16 +188,29 @@ struct _nothrow_copack_inject<To, Fn, Args...>
     : ::std::bool_constant<noexcept(To(::std::in_place_type<_collapsed_t<::std::invoke_result_t<Fn, Args...>>>,
                                        ::std::invoke(::std::declval<Fn>(), ::std::declval<Args>()...)))> {};
 
+// What a payload holds by reference, as far as the algebra sees into it: a reference, or one among
+// the elements of a pack and the alternatives of a copack, whatever their cv qualification. These
+// two are the algebra's own shapes, spliced and collapsed into the carrier. Any other type is an
+// opaque value - a carrier held as a payload included, which stays atomic - and may lend what the
+// library cannot see, as a string_view does.
+template <typename T> constexpr inline bool _lent = ::std::is_lvalue_reference_v<T>;
+template <typename T>
+  requires(not ::std::is_reference_v<T>) && (not ::std::is_same_v<T, ::std::remove_cv_t<T>>)
+constexpr inline bool _lent<T> = _lent<::std::remove_cv_t<T>>;
+template <typename... Ts> constexpr inline bool _lent<::fn::pack<Ts...>> = (... || _lent<Ts>);
+template <typename... Ts> constexpr inline bool _lent<::fn::copack<Ts...>> = (... || _lent<Ts>);
+
 // A reference result must not refer into an argument which expires with the call: the alternative and
 // the extra arguments must be lvalues, and none of the latter a pack or copack, whose splicing copies
 // into a temporary pack. Asserted on the caller's categories rather than constrained on the callback's:
 // where an rvalue's && overload is not viable, its const & overload binds it instead, as pack's apply
 // does when handing a pack alternative's elements to the callback. The callable is not checked, as
 // optional's transform does not check it: no type tells a reference into its own state from one
-// through a captured reference.
+// through a captured reference. A pack or a copack returned by value is asked the same of the
+// references it holds, which become the result's own.
 template <typename R, typename Arg, typename... Args>
 constexpr inline bool _admissible_result
-    = (not ::std::is_reference_v<_collapsed_t<R>>)
+    = ((not ::std::is_reference_v<_collapsed_t<R>>) && (not _lent<::std::remove_cvref_t<R>>))
       || (::std::is_lvalue_reference_v<Arg> && ...
           && (::std::is_lvalue_reference_v<Args> && not _some_pack<Args> && not _some_copack<Args>));
 template <typename Fn, typename Self, typename T, typename... Args> constexpr inline bool _admissible_results = false;
@@ -207,14 +220,21 @@ constexpr inline bool _admissible_results<Fn, Self, Tpl<Ts...>, Args...>
        && _admissible_result<typename ::fn::detail::_apply_result<Fn, apply_const_lvalue_t<Self, Ts>, Args...>::type,
                              apply_const_lvalue_t<Self, Ts>, Args...>);
 
-// The same rule for a bind, whose callback returns a carrier: an owner that is an rvalue can give
-// and cannot lend. A carrier lends what it holds by reference - a reference payload, or a reference
-// alternative of a copack on either side - so such a result must not be made from an argument which
-// expires with the call. As above, a reference to something which outlives the call is not told
-// apart, and is refused with it.
-template <typename T> constexpr inline bool _lent = ::std::is_lvalue_reference_v<T>;
-template <typename... Ts> constexpr inline bool _lent<::fn::copack<Ts...>> = (... || ::std::is_lvalue_reference_v<Ts>);
+// The same rule where a plain side is mapped, and the result is a pack or a copack returned by
+// value: the references it holds become the carrier's own. Asked of a callback already known to be
+// applicable on V. A copack side is not asked here: its own transform asks each alternative above.
+template <typename Fn, typename V>
+constexpr inline bool _admissible_map
+    = (not _lent<::std::remove_cvref_t<typename ::fn::detail::_apply_result<Fn, V>::type>>)
+      || ::std::is_lvalue_reference_v<V>;
+template <typename Fn, typename V>
+  requires _some_copack<::std::remove_cvref_t<V>>
+constexpr inline bool _admissible_map<Fn, V> = true;
 
+// The same rule for a bind, whose callback returns a carrier: an owner that is an rvalue can give
+// and cannot lend. A carrier lends what it holds by reference on either side, as _lent sees it, so
+// such a result must not be made from an argument which expires with the call. As above, a
+// reference to something which outlives the call is not told apart, and is refused with it.
 template <typename R> constexpr inline bool _lends = false;
 template <typename T> constexpr inline bool _lends<::fn::just<T>> = _lent<T>;
 template <typename T> constexpr inline bool _lends<::fn::optional<T>> = _lent<T>;

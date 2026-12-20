@@ -22,7 +22,7 @@ Reject tests are in `tests/fn/reject/pack_reference.cpp`.
 
 ## An rvalue owner does not lend through `and_then` or `or_else` — 19 December 2026
 
-`and_then` on an rvalue carrier which owns its payload no longer accepts a callback result holding a reference: a `just<U&>` or `optional<U&>`, or a carrier with a reference alternative in a `copack` on its value or error side. The callback is handed a payload which expires with the call, so the reference dangled at its first use; `transform` on `just`, on `choice` and over a `copack` side already refused a reference result for the same reason, and a bind was the way around it. The rule is the one Steve Downey's draft for `std::expected<T&, E>` (D4280) states for a reference-holding sum: an owner that is an rvalue can give and cannot lend. An lvalue carrier lends as before, and so does a carrier which itself holds a reference, in every value category.
+`and_then` on an rvalue carrier which owns its payload no longer accepts a callback result holding a reference: as its payload, as an element of a `pack`, or as an alternative of a `copack`, on its value or error side and whatever their cv qualification. The callback is handed a payload which expires with the call, so the reference dangled at its first use; `transform` on `just`, on `choice` and over a `copack` side already refused a reference result for the same reason, and a bind was the way around it. The rule is the one Steve Downey's draft for `std::expected<T&, E>` (D4280) states for a reference-holding sum: an owner that is an rvalue can give and cannot lend. An lvalue carrier lends as before, and so does a carrier which itself holds a reference, in every value category.
 
 The rule cannot tell a reference into the payload from one to something which outlives it, and refuses both: bind from a named carrier, or return by value.
 
@@ -36,6 +36,9 @@ It applies to:
 - `expected`: a result holding a reference alternative on its value side or its error side, and the identity `expected`'s crossings to `just` and `optional`. Reject tests are in `tests/fn/reject/expected_and_then.cpp`.
 - `expected::or_else`, whose callback is handed the error: the same rule for the error of an rvalue `expected`, including the crossing to `optional`. Reject tests are in `tests/fn/reject/expected_or_else.cpp`.
 - `fn::recover` on an `expected` whose value side holds a reference alternative: a reference result must not be made from the error of an rvalue `expected`.
+- `transform` and `transform_error` on `just`, `choice`, `optional` and `expected`, where the callback returns by value a `pack` or a `copack` which holds a reference: the result takes those references as its own. Reject tests are beside the others, in `tests/fn/reject/`.
+
+The rule sees through `pack` and `copack`, the algebra's own shapes, and no further. A carrier held as a payload is an atomic value, as Section 11 of TYPE_ALGEBRA.md has it, so a result such as `expected<just<U&>, E>` is not refused: what it lends is not the library's to see, any more than what a `std::string_view` lends.
 
 ## libfn no longer defines `_HAS_CXX23` on MSVC — 19 December 2026
 

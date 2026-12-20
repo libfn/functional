@@ -995,6 +995,8 @@ public:
   constexpr auto transform(F &&f) &&                                    //
       noexcept(noexcept(_base::_transform(::std::move(*this), FWD(f)))) // extension
   {
+    static_assert(detail::_admissible_map<F, T &&>,
+                  "a result holding a reference must not be made from a value which expires with the call");
     return _base::_transform(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -1007,6 +1009,8 @@ public:
   constexpr auto transform(F &&f) const &&                              //
       noexcept(noexcept(_base::_transform(::std::move(*this), FWD(f)))) // extension
   {
+    static_assert(detail::_admissible_map<F, T const &&>,
+                  "a result holding a reference must not be made from a value which expires with the call");
     return _base::_transform(::std::move(*this), FWD(f));
   }
 

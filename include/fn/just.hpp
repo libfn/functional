@@ -63,11 +63,12 @@ concept _just_payload
 
 // What the callback's result may become: void and admissible payloads make a just; anything else
 // keeps the member viable-but-loud below. A reference result from an rvalue payload is out: it may
-// refer into the payload, which expires with the carrier.
+// refer into the payload, which expires with the carrier. So is a pack or a copack holding one.
 template <typename Fn, typename... V>
 concept _just_admissible_result = ::std::is_void_v<typename _apply_result<Fn, V...>::type>
                                   || (_just_payload<typename _apply_result<Fn, V...>::type>
-                                      && not(::std::is_reference_v<typename _apply_result<Fn, V...>::type>
+                                      && not((::std::is_reference_v<typename _apply_result<Fn, V...>::type>
+                                              || _lent<typename _apply_result<Fn, V...>::type>)
                                              && (... || ::std::is_rvalue_reference_v<V>)));
 
 // For an admissible result, transform returns just<result>. Otherwise expose the raw result

@@ -770,6 +770,57 @@ TEST_CASE("transform just", "[transform][just][choice][identity]")
   }
 }
 
+TEST_CASE("transform result holding a reference", "[transform][expected][optional][just][choice][copack]")
+{
+  struct Err final {};
+  // a pack or a copack returned by value hands the references it holds to the result
+  constexpr auto fnAlt = [](int const &i) { return fn::copack<int const &>{i}; };
+  constexpr auto fnElem = [](int const &i) { return fn::as_pack<int const &>(i); };
+  constexpr auto fnOwned = [](int const &i) { return fn::copack<int>{i}; };
+  // a carrier returned by value is an opaque mapped value: what it lends is not seen
+  constexpr auto fnNested = [](int const &i) { return fn::optional<int const &>{i}; };
+
+  SECTION("made from an lvalue")
+  {
+    static_assert(fn::applicable_transform<decltype(fnAlt), fn::just<int> &>);
+    static_assert(fn::applicable_transform<decltype(fnElem), fn::just<int> const &>);
+    static_assert(fn::applicable_transform<decltype(fnAlt), fn::choice<int> &>);
+    static_assert(fn::applicable_transform<decltype(fnAlt), fn::expected<int, Err> &>);
+    static_assert(fn::applicable_transform<decltype(fnElem), fn::expected<int, Err> const &>);
+    static_assert(fn::applicable_transform<decltype(fnAlt), fn::optional<int> &>);
+
+    fn::expected<int, Err> e{1};
+    auto r = e | fn::transform(fnAlt);
+    static_assert(std::is_same_v<decltype(r), fn::expected<fn::copack<int const &>, Err>>);
+    CHECK(r.value().get_ptr<int const &>() == &e.value());
+    static_assert([] {
+      fn::expected<int, Err> e{1};
+      return e.transform([](int const &i) { return fn::copack<int const &>{i}; }).value().get_ptr<int const &>()
+             == &e.value();
+    }());
+  }
+
+  SECTION("refused from an rvalue")
+  {
+    static_assert(not fn::applicable_transform<decltype(fnAlt), fn::just<int>>);
+    static_assert(not fn::applicable_transform<decltype(fnElem), fn::just<int> const>);
+    static_assert(not fn::applicable_transform<decltype(fnAlt), fn::choice<int>>);
+    static_assert(not fn::applicable_transform<decltype(fnAlt), fn::expected<int, Err>>);
+    static_assert(not fn::applicable_transform<decltype(fnElem), fn::expected<int, Err> const>);
+    static_assert(not fn::applicable_transform<decltype(fnAlt), fn::optional<int>>);
+    SUCCEED();
+  }
+
+  SECTION("an owned or an opaque result is given")
+  {
+    static_assert(fn::applicable_transform<decltype(fnOwned), fn::just<int>>);
+    static_assert(fn::applicable_transform<decltype(fnOwned), fn::expected<int, Err>>);
+    static_assert(fn::applicable_transform<decltype(fnNested), fn::just<int>>);
+    static_assert(fn::applicable_transform<decltype(fnNested), fn::expected<int, Err>>);
+    SUCCEED();
+  }
+}
+
 TEST_CASE("transform tuple-like payload", "[transform][expected][optional][tuple]")
 {
   // a lone tuple-like payload exposes its elements to the callback, through the member and the

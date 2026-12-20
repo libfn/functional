@@ -1557,6 +1557,8 @@ public:
       noexcept(noexcept(_base::_transform(::std::move(*this), FWD(f)))) // extension
     requires ::std::is_constructible_v<Err, Err &&>
   {
+    static_assert(detail::_admissible_map<F, T &&>,
+                  "a result holding a reference must not be made from a value which expires with the call");
     return _base::_transform(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -1571,6 +1573,8 @@ public:
       noexcept(noexcept(_base::_transform(::std::move(*this), FWD(f)))) // extension
     requires ::std::is_constructible_v<Err, Err const &&>
   {
+    static_assert(detail::_admissible_map<F, T const &&>,
+                  "a result holding a reference must not be made from a value which expires with the call");
     return _base::_transform(::std::move(*this), FWD(f));
   }
 
@@ -1597,6 +1601,8 @@ public:
       noexcept(noexcept(_base::_transform_error(::std::move(*this), FWD(f)))) // extension
     requires ::std::is_constructible_v<T, T &&>
   {
+    static_assert(detail::_admissible_map<F, Err &&>,
+                  "a result holding a reference must not be made from an error which expires with the call");
     return _base::_transform_error(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -1611,6 +1617,8 @@ public:
       noexcept(noexcept(_base::_transform_error(::std::move(*this), FWD(f)))) // extension
     requires ::std::is_constructible_v<T, T const &&>
   {
+    static_assert(detail::_admissible_map<F, Err const &&>,
+                  "a result holding a reference must not be made from an error which expires with the call");
     return _base::_transform_error(::std::move(*this), FWD(f));
   }
 
@@ -2260,6 +2268,8 @@ public:
   constexpr auto transform_error(F &&f) &&                                    //
       noexcept(noexcept(_base::_transform_error(::std::move(*this), FWD(f)))) // extension
   {
+    static_assert(detail::_admissible_map<F, Err &&>,
+                  "a result holding a reference must not be made from an error which expires with the call");
     return _base::_transform_error(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -2272,6 +2282,8 @@ public:
   constexpr auto transform_error(F &&f) const &&                              //
       noexcept(noexcept(_base::_transform_error(::std::move(*this), FWD(f)))) // extension
   {
+    static_assert(detail::_admissible_map<F, Err const &&>,
+                  "a result holding a reference must not be made from an error which expires with the call");
     return _base::_transform_error(::std::move(*this), FWD(f));
   }
 
