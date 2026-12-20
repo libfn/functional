@@ -150,7 +150,8 @@ void transform_not_invocable()
 // not be made from the value or the error of a temporary expected.
 void transform_reference_holding_result()
 {
-  static constexpr int referent = 1;
+  // not a constant: MSVC reads a named arithmetic constant in `copack<int const &>{c}` as a prvalue
+  static int referent = 1;
   constexpr auto alt = [](int const &i) { return fn::copack<int const &>{i}; };
   constexpr auto elem = [](int const &i) { return fn::as_pack<int const &>(i); };
   constexpr auto err = [](Error const &) { return fn::copack<int const &>{referent}; };
