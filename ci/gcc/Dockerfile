@@ -46,6 +46,11 @@ RUN set -ex ;\
     rm /work/fetch-node.sh ;\
     apt-get clean && rm -rf /var/lib/apt/lists/*
 
+# GCC searches include-fixed before the system headers. Rebuild its patched
+# copies in case this image and the upstream image use different libc6-dev versions.
+RUN set -ex ;\
+    /usr/local/libexec/gcc/*/*/install-tools/mkheaders
+
 COPY gcc/requirements.txt /requirements.txt
 ENV VENV=/venv
 ENV PATH=${VENV}/bin:${PATH}
@@ -62,7 +67,7 @@ ENV CMAKE_BUILD_TYPE=Debug
 # ---- Build Catch2 with libstdc++ as `gcc` target ----
 
 FROM base AS gcc
-ARG CATCH_RELEASE=3.14.0
+ARG CATCH_RELEASE=3.16.1
 WORKDIR /work
 COPY build-catch.sh /work/build-catch.sh
 RUN set -ex ;\

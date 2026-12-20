@@ -6,12 +6,8 @@
 #if LIBFN_MODE >= 23
 
 #include <expected>
-using std::bad_expected_access;
-using std::expected;
-using std::unexpect;
-using std::unexpect_t;
-using std::unexpected;
 
+#define PFN_TEST_SUBJECT std
 #define PFN_TEST_VALIDATION
 #define PFN_TEST_NESTED
 #include "expected.cpp"

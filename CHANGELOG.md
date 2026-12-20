@@ -34,6 +34,14 @@ It applies to:
 - `expected::or_else`, whose callback is handed the error: the same rule for the error of an rvalue `expected`, including the crossing to `optional`. Reject tests are in `tests/fn/reject/expected_or_else.cpp`.
 - `fn::recover` on an `expected` whose value side holds a reference alternative: a reference result must not be made from the error of an rvalue `expected`.
 
+## libfn no longer defines `_HAS_CXX23` on MSVC — 19 December 2026
+
+The CMake targets and Conan recipe used to define `_HAS_CXX23` to suppress the global `unexpected` function in MSVC's `<eh.h>`. That let callers write `unexpected` after `using namespace pfn;` in C++20 mode.
+
+The macro also enabled C++23 code throughout the standard library while the compiler still targeted C++20. With MSVC 19.52, including `pfn/optional.hpp` pulled in `<charconv>` through `<format>` and failed to compile. C++20 callers can now resolve the ambiguity by [qualifying `unexpected` or importing it locally](README.md#msvc-compatibility-note).
+
+CMake now accepts `VALIDATE_CXX23=ON` with MSVC 19.52 or later.
+
 ## `just` monadic members never fall back to another cv/ref overload — 31 October 2026
 
 `just<T>::transform` and `and_then` take the shape `choice`'s took on 24 October: unconstrained cv/ref overloads with body-deduced returns, asserting what they require. A callback which does not accept the payload in the operand's own cv/ref category makes the call ill-formed, including in a `requires`-expression. Before, the rvalue overloads dropped out of overload resolution and the `const &` overload took the call, handing the callback an lvalue into a temporary operand, so a lifetime-careful callback refusing rvalues could return a reference which dangled. Pipeline `transform` asks `fn::applicable_transform`, which now answers for a `just` from the payload rather than by probing the member.

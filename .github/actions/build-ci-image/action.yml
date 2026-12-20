@@ -74,7 +74,7 @@ runs:
       uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
     - name: Login to Docker Hub
-      uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
       with:
         registry: ${{ inputs.registry }}
         username: ${{ inputs.username }}
@@ -89,14 +89,14 @@ runs:
         context: "{{defaultContext}}:${{ inputs.context }}"
         file: ${{ inputs.file }}
         labels: ${{ steps.meta.outputs.labels }}
-        outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=true
+        outputs: type=image,name=${{ inputs.image }},push-by-digest=true,name-canonical=true,push=${{ inputs.push }}
         sbom: true
         provenance: mode=max
         push: ${{ inputs.push }}
         target: ${{ inputs.target }}
 
     - name: Export digest
-      if: ${{ inputs.push }}
+      if: ${{ inputs.push == 'true' }}
       shell: bash
       run: |
         mkdir -p /tmp/digests
@@ -104,7 +104,7 @@ runs:
         touch "/tmp/digests/${digest#sha256:}"
 
     - name: Upload digest
-      if: ${{ inputs.push }}
+      if: ${{ inputs.push == 'true' }}
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: digests-${{ inputs.title }}-${{ env.PLATFORM_PAIR }}
