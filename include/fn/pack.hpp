@@ -33,10 +33,11 @@ concept some_pack = detail::_some_pack<T>;
  * element of a `pack`: appending one splices its fields in rather than nesting it. Elements may
  * be lvalue references - `pack<T&>` is how the other carriers propagate references - and a const
  * pack propagates its const onto reference elements, handing out read-only views of the
- * referenced data. A reference element refuses a binding to a temporary, as `optional<T&>` does.
- * `pack<>` is the nullary product, the algebra's unit: a value that exists and holds nothing, where
- * the uninhabited `copack<>` is the zero. A structural type when its elements are, so a constexpr
- * pack can be used as a template parameter.
+ * referenced data. A reference element refuses a binding to a temporary, as `optional<T&>` does;
+ * the binding is judged by `pfn::reference_converts_from_temporary`, inheriting its emulation
+ * where the compiler lacks the builtin. `pack<>` is the nullary product, the algebra's unit: a
+ * value that exists and holds nothing, where the uninhabited `copack<>` is the zero. A structural
+ * type when its elements are, so a constexpr pack can be used as a template parameter.
  *
  * @tparam Ts Element types; values or lvalue references, never rvalue references
  */

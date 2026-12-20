@@ -6,12 +6,13 @@ Design history of libfn, newest first. The living documents — [README.md](READ
 
 `pack<int const&>{42}` no longer compiles. The braces of a `pack` are aggregate initialization, which bound a reference element to a temporary without asking the library, and the result dangled once the full-expression ended. The entry of 25 October left that case outside the rule (#463); it is inside now, so every way of making a reference element refuses a temporary, an xvalue of the referent type included, as `optional<T&>` does.
 
-`pack` is still an aggregate. Only the holder of a reference element gained a constructor, with a deleted overload for a temporary; value elements are initialized in place as before, immovable ones included, and a `pack` remains a structural type.
+`pack` is still an aggregate. Only the holder of a reference element gained a constructor, with a deleted overload for a temporary; value elements are initialized in place as before, immovable ones included, and a `pack` remains a structural type. A reference to a function binds no temporary and keeps the aggregate holder, so its type still resolves an overload set.
 
-Two consequences:
+Three consequences:
 
 - A named `pack<int const&> p{42};` was valid, because the language extends the temporary's lifetime to that of `p`. It is refused with the rest: the refusal is decided on types, which cannot tell it from the dangling case.
 - A `pack` alternative constructed in place, as in `copack<pack<int const&>>{std::in_place_type<pack<int const&>>, 42}`, is initialized by the same braces and is refused too.
+- The binding is judged by `pfn::reference_converts_from_temporary`, as for `optional<T&>` and `copack`. Where the compiler lacks the builtin behind it (GCC 12, MSVC before Visual Studio 2026 18.6), the emulation misses a temporary created by converting a class through a conversion function. On those compilers a named `pack<int const&> p{c};`, where `c` converts to `int` by value, compiles and dangles; lifetime extension used to keep it alive. Compilers with the builtin refuse it.
 
 `as_pack` with spelled element types is no longer the only safe spelling of a reference element, as the entry of 25 October on `as_copack` had it.
 
