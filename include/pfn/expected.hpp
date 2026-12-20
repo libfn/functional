@@ -249,6 +249,12 @@ template <class T, class E> union _expected_union_t {
   T v_;
   E e_;
 
+#if defined(__GNUC__) && not defined(__clang__)
+// At -O2, GCC 16 can warn that a member of `src` may be uninitialized
+// even though `s` ensures we read only the active member.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
   template <typename S>
   constexpr explicit _expected_union_t(bool s, S &&src) //
       noexcept(::std::is_nothrow_constructible_v<T, decltype((FWD(src).v_))>
@@ -259,6 +265,9 @@ template <class T, class E> union _expected_union_t {
     else
       ::std::construct_at(::std::addressof(e_), FWD(src).e_);
   }
+#if defined(__GNUC__) && not defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
   constexpr _expected_union_t(_expected_union_t const &) = delete;
   constexpr _expected_union_t(_expected_union_t const &) noexcept //
@@ -385,6 +394,12 @@ template <class E> union _expected_union_t<void, E> {
   _dummy_t v_;
   E e_;
 
+#if defined(__GNUC__) && not defined(__clang__)
+// At -O2, GCC 16 can warn that `src.e_` may be uninitialized
+// even though we read it only when `s` is false and the error is active.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
   template <typename S>
   constexpr explicit _expected_union_t(bool s, S &&src) //
       noexcept(::std::is_nothrow_constructible_v<E, decltype((FWD(src).e_))>)
@@ -394,6 +409,9 @@ template <class E> union _expected_union_t<void, E> {
     else
       ::std::construct_at(::std::addressof(e_), FWD(src).e_);
   }
+#if defined(__GNUC__) && not defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
   constexpr _expected_union_t(_expected_union_t const &) = delete;
   constexpr _expected_union_t(_expected_union_t const &) noexcept //
@@ -657,6 +675,12 @@ template <class T, class E, class Policy> struct _expected_base {
   constexpr ~_expected_base() //
     requires(::std::is_trivially_destructible_v<_value_t> && ::std::is_trivially_destructible_v<E>)
   = default;
+#if defined(__GNUC__) && not defined(__clang__)
+// At -O2, GCC 16 can warn that a member of `storage_` may be uninitialized
+// even though `set_` ensures we destroy only the active member.
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
+#endif
   constexpr ~_expected_base() //
     requires(::std::is_trivially_destructible_v<_value_t> && not ::std::is_trivially_destructible_v<E>)
   {
@@ -677,6 +701,9 @@ template <class T, class E, class Policy> struct _expected_base {
     else
       ::std::destroy_at(::std::addressof(storage_.e_));
   }
+#if defined(__GNUC__) && not defined(__clang__)
+#pragma GCC diagnostic pop
+#endif
 
   // [expected.object.obs], observers
   template <class S>
