@@ -20,25 +20,22 @@ Elsewhere `as_pack` with spelled element types is no longer the only safe spelli
 
 Reject tests are in `tests/fn/reject/pack_reference.cpp`.
 
-## An rvalue owner does not lend through `and_then` or `or_else` — 19 December 2026
+## An rvalue owner gives and does not lend — 19 December 2026
 
-`and_then` on an rvalue carrier which owns its payload no longer accepts a callback result holding a reference: as its payload, as an element of a `pack`, or as an alternative of a `copack`, on its value or error side and whatever their cv qualification. The callback is handed a payload which expires with the call, so the reference dangled at its first use; `transform` on `just`, on `choice` and over a `copack` side already refused a reference result for the same reason, and a bind was the way around it. The rule is the one Steve Downey's draft for `std::expected<T&, E>` (D4280) states for a reference-holding sum: an owner that is an rvalue can give and cannot lend. An lvalue carrier lends as before, and so does a carrier which itself holds a reference, in every value category.
+An operation whose callback is handed a piece of a carrier, and whose result is stored in the new carrier, no longer accepts a result which lends when that piece expires with the call: the reference dangled at its first use. `transform` on `just`, on `choice` and over a `copack` side already refused a reference result for this reason, and every other operation was a way around it. The rule is the one Steve Downey's draft for `std::expected<T&, E>` (D4280) states for a reference-holding sum: an owner that is an rvalue can give and cannot lend.
 
-The rule cannot tell a reference into the payload from one to something which outlives it, and refuses both: bind from a named carrier, or return by value.
+It is one question with two halves, each defined once:
 
-`optional` over a plain value is not changed: it stays a superset of `std::optional`, which keeps a reference result bound from an rvalue, in `transform` and in `and_then`.
+- **A result lends** when it holds a reference: as its payload, as an element of a `pack`, or as an alternative of a `copack`, on either side and whatever the cv qualification. A `pack` or a `copack` returned by value hands over the references it holds.
+- **A piece expires** when the carrier is an rvalue and the piece owns something. A piece made of references only — the referent of a `just<T&>`, a reference alternative, a `pack` of references — is a handle, which owns nothing and lends in every value category. A `copack` is asked of each alternative, which the callback is handed alone.
 
-It applies to:
+The operations are `transform`, `transform_error`, `and_then`, `or_else`, `recover`, `fail` and `filter`, on every carrier, as members and through the pipeline. `tests/fn/rvalue_owner.cpp` holds each of them against the shapes of a piece, and the reject tests in `tests/fn/reject/` hold the members.
 
-- `just`: the member, and pipeline `fn::and_then` with its crossings to `optional` and `expected`. Reject tests are in `tests/fn/reject/just_monadic.cpp`.
-- `choice`: the same, asked of each alternative. A reference alternative of an rvalue `choice` does not expire with it, so its branch may still return a reference. Reject tests are in `tests/fn/reject/choice_monadic.cpp`.
-- `optional` over a `copack`: the same, asked of each alternative. Reject tests are in `tests/fn/reject/optional_and_then.cpp`.
-- `expected`: a result holding a reference alternative on its value side or its error side, and the identity `expected`'s crossings to `just` and `optional`. Reject tests are in `tests/fn/reject/expected_and_then.cpp`.
-- `expected::or_else`, whose callback is handed the error: the same rule for the error of an rvalue `expected`, including the crossing to `optional`. Reject tests are in `tests/fn/reject/expected_or_else.cpp`.
-- `fn::recover` on an `expected` whose value side holds a reference alternative: a reference result must not be made from the error of an rvalue `expected`.
-- `transform` and `transform_error` on `just`, `choice`, `optional` and `expected`, where the callback returns by value a `pack` or a `copack` which holds a reference: the result takes those references as its own. Reject tests are beside the others, in `tests/fn/reject/`.
+Three limits:
 
-The rule sees through `pack` and `copack`, the algebra's own shapes, and no further. A carrier held as a payload is an atomic value, as Section 11 of TYPE_ALGEBRA.md has it, so a result such as `expected<just<U&>, E>` is not refused: what it lends is not the library's to see, any more than what a `std::string_view` lends.
+- The rule cannot tell a reference into the piece from one to something which outlives it, and refuses both: call the operation on a named carrier, or return by value.
+- It sees through `pack` and `copack`, the algebra's own shapes, and no further. A carrier held as a payload is an atomic value, as Section 11 of TYPE_ALGEBRA.md has it, so a result such as `expected<just<U&>, E>` is not refused: what it lends is not the library's to see, any more than what a `std::string_view` lends.
+- `optional` over a plain value stays a superset of `std::optional`: it keeps a reference returned to `transform` and an `optional<U&>` returned to `and_then`, from an rvalue too. Every other result answers to the rule, and so does an `optional` over a `pack` or a `copack`.
 
 ## libfn no longer defines `_HAS_CXX23` on MSVC — 19 December 2026
 
