@@ -1796,6 +1796,11 @@ TEST_CASE("optional of reference", "[optional]")
     static_assert(not fn::detail::_optional_referent<fn::copack<int>>);
     static_assert(not fn::detail::_optional_referent<fn::copack<int> const>);
     static_assert(not fn::detail::_optional_referent<fn::copack<>>);
+    // ... under any cv qualification, a volatile scalar being a referent like any other
+    static_assert(not fn::detail::_optional_referent<fn::pack<int> volatile>);
+    static_assert(not fn::detail::_optional_referent<fn::pack<int> const volatile>);
+    static_assert(not fn::detail::_optional_referent<fn::copack<int> volatile>);
+    static_assert(fn::detail::_optional_referent<int volatile>);
     SUCCEED();
   }
 }

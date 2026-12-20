@@ -440,6 +440,10 @@ TEST_CASE("copack basic functionality tests", "[copack]")
       static_assert(not _is_valid_copack_subtype<fn::pack<int> &>);
       static_assert(not _is_valid_copack_subtype<fn::pack<int> const &>);
       static_assert(not _is_valid_copack_subtype<copack<int> &>);
+      // ... under any cv qualification
+      static_assert(not _is_valid_copack_subtype<fn::pack<int> volatile &>);
+      static_assert(not _is_valid_copack_subtype<fn::pack<int> const volatile &>);
+      static_assert(not _is_valid_copack_subtype<copack<int> volatile &>);
       static_assert(not _is_valid_copack_subtype<std::in_place_type_t<int> &>);
       SUCCEED();
     }

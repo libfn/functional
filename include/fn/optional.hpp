@@ -62,7 +62,7 @@ constexpr inline bool _optional_admissible_bind<T, Fn, V>
 // Packs and copacks are excluded as referents of optional<T&>: how a reference to a product or a
 // sum takes part in conjunction, disjunction and grading is an open question (issue #434).
 template <typename T>
-concept _optional_referent = (not _some_pack<T>) && (not _some_copack<T>);
+concept _optional_referent = (not _any_pack<T>) && (not _any_copack<T>);
 
 // [optional.iterators]: the implementation-defined iterator types for fn::optional. A
 // minimal wrapper over T* whose job is to keep pointer-ness out of optional interface.
@@ -536,6 +536,7 @@ template <typename T> struct _optional_base : ::pfn::detail::_optional_base<T, o
  */
 template <typename T> class optional : private detail::_optional_base<T> { // NOSONAR cpp:S3624 base manages storage
   static_assert(::pfn::detail::_is_valid_optional<T>);
+  static_assert(not detail::_volatile_shape<T>, "a volatile pack or copack is not a payload");
   using _base = detail::_optional_base<T>;
   using _storage_t = typename _base::_storage_t;
 

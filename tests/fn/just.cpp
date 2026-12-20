@@ -555,6 +555,12 @@ TEST_CASE("just of reference", "[just]")
     static_assert(not fn::detail::_just_payload<fn::copack<int> &>);
     static_assert(not fn::detail::_just_payload<fn::copack<int> const &>);
     static_assert(not fn::detail::_just_payload<fn::copack<> &>);
+    // ... under any cv qualification: a volatile one is no pack to the library, and is refused so
+    // that nothing comes to depend on it as an opaque value. A volatile scalar is a referent.
+    static_assert(not fn::detail::_just_payload<fn::pack<int> volatile &>);
+    static_assert(not fn::detail::_just_payload<fn::pack<int> const volatile &>);
+    static_assert(not fn::detail::_just_payload<fn::copack<int> volatile &>);
+    static_assert(fn::detail::_just_payload<int volatile &>);
     // A borrowed choice is passed to the callable as a whole.
     static_assert(fn::detail::_just_payload<fn::choice<int> &>);
     fn::choice<int> ch{1};

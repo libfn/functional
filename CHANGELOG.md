@@ -2,6 +2,14 @@
 
 Design history of libfn, newest first. The living documents — [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/) — describe only the present state of the design; when a decision makes an earlier idea obsolete, this file is where the transition is recorded and explained.
 
+## A volatile `pack` or `copack` is refused wherever one would be stored — 20 December 2026
+
+A `volatile` or `const volatile` `pack` or `copack` is no longer admitted as a referent of `just<T&>` or `optional<T&>`, as a reference alternative of a `copack`, as an element of a `pack`, by value or by reference, or as the payload of an `optional` or an `expected`. The gates which refuse a reference to a `pack` or a `copack` tested only the unqualified and the `const` type, so a volatile one passed them.
+
+The library operates on neither when it is volatile: `some_pack` and `some_copack` answer `false` for it, it is never expanded into arguments, and it cannot be read. It was therefore stored as an opaque value, and took part in `&` and `|` as one. Nothing useful could be done with it; it is refused so that no code comes to depend on that behaviour. A volatile scalar, or any other volatile type, is unaffected.
+
+Reject tests are in `tests/fn/reject/volatile_shape.cpp`.
+
 ## `pack` reference elements never bind to a temporary — 19 December 2026
 
 `pack<int const&>{42}` no longer compiles. The braces of a `pack` are aggregate initialization, which bound a reference element to a temporary without asking the library, and the result dangled once the full-expression ended. The entry of 25 October left that case outside the rule (#463); it is inside now, so every way of making a reference element refuses a temporary, an xvalue of the referent type included, as `optional<T&>` does.

@@ -50,7 +50,7 @@ namespace detail {
 template <typename T>
 concept _just_referent
     = ::std::is_object_v<T> && (not ::std::is_array_v<T>) && (not _some_in_place_type<::std::remove_cv_t<T>>)
-      && (not _some_pack<T>) && (not _some_copack<T>);
+      && (not _any_pack<T>) && (not _any_copack<T>);
 
 // The payload just admits - the class mandates below assert the same set, and the transform verb
 // asks this before naming just<result> anywhere, so an inadmissible result answers instead of

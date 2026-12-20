@@ -993,6 +993,7 @@ template <typename T, typename E> struct _expected_base : ::pfn::detail::_expect
  * @tparam Err Error type; a `copack` makes the carrier graded
  */
 template <typename T, typename Err> class expected : private detail::_expected_base<T, Err> {
+  static_assert(not detail::_volatile_shape<T>, "a volatile pack or copack is not a payload");
   using _base = detail::_expected_base<T, Err>;
   using _storage_t = typename _base::_storage_t;
 

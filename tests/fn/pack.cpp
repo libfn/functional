@@ -413,6 +413,11 @@ TEST_CASE("pack", "[pack]")
     static_assert(not fn::detail::_is_valid_pack_element<fn::pack<int> const &>);
     static_assert(not fn::detail::_is_valid_pack_element<fn::copack<int> &>);
     static_assert(not fn::detail::_is_valid_pack_element<fn::copack<int> const &>);
+    // ... under any cv qualification, by value or by reference; a volatile atom is an element
+    static_assert(not fn::detail::_is_valid_pack_element<fn::pack<int> volatile>);
+    static_assert(not fn::detail::_is_valid_pack_element<fn::pack<int> volatile &>);
+    static_assert(not fn::detail::_is_valid_pack_element<fn::copack<int> const volatile &>);
+    static_assert(fn::detail::_is_valid_pack_element<int volatile &>);
     static_assert(fn::detail::_is_valid_pack_element<int (&)(int)>);
     // so pack{f} refuses with a reason (tests/fn/reject/pack_deduction.cpp)
     static_assert(not fn::detail::_is_valid_pack_element<int(int)>);

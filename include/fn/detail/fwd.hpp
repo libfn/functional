@@ -8,6 +8,8 @@
 
 #include <libfn_version.hpp>
 
+#include <type_traits>
+
 namespace fn {
 inline namespace LIBFN_VERSION {
 // NOTE Some forward declarations can lead to hard to troubleshoot compilation
@@ -72,6 +74,17 @@ template <typename... Ts> constexpr bool _is_copack<::fn::copack<Ts...> &> = tru
 template <typename... Ts> constexpr bool _is_copack<::fn::copack<Ts...> const &> = true;
 template <typename T>
 concept _some_copack = detail::_is_copack<T &>;
+
+// A pack or a copack under any cv qualification, behind a reference or not. The library operates
+// on neither when it is volatile: it is no pack to `_some_pack`, is never expanded, and cannot be
+// read. So that nothing comes to depend on one being admitted as an opaque value, the gates which
+// admit a referent, an alternative, an element or a payload ask these, and refuse it.
+template <typename T>
+concept _any_pack = _some_pack<::std::remove_cv_t<::std::remove_reference_t<T>>>;
+template <typename T>
+concept _any_copack = _some_copack<::std::remove_cv_t<::std::remove_reference_t<T>>>;
+template <typename T>
+concept _volatile_shape = ::std::is_volatile_v<::std::remove_reference_t<T>> && (_any_pack<T> || _any_copack<T>);
 } // namespace detail
 
 // choice monad (Copack a | ...): the identity carrier over a copack, `just<copack<Ts...>>`

@@ -174,6 +174,7 @@ set(TESTS_FN_REJECT_SOURCES
     fn/reject/optional_transform.cpp
     fn/reject/pack_deduction.cpp
     fn/reject/pack_reference.cpp
+    fn/reject/volatile_shape.cpp
 )
 
 # MSVC keeps the aggregate holder for a reference element of a pack (fn/detail/pack_impl.hpp), so it

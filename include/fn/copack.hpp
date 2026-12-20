@@ -50,11 +50,11 @@ namespace detail {
 // question, so neither is admitted as a referent.
 template <typename T>
 static constexpr bool _is_valid_copack_subtype //
-    = (not some_copack<T>)
+    = (not _any_copack<T>)
       && (not some_in_place_type<T>)                            //
       &&(::std::is_lvalue_reference_v<T>                        //
              ? ::std::is_object_v<::std::remove_reference_t<T>> //
-                   && (not ::std::is_array_v<::std::remove_reference_t<T>>) && (not some_pack<T>)
+                   && (not ::std::is_array_v<::std::remove_reference_t<T>>) && (not _any_pack<T>)
              : ::std::is_object_v<T> && ::std::is_same_v<T, ::std::remove_cv_t<T>>);
 
 // The alternative a value selects: overload resolution among functions taking each alternative of the

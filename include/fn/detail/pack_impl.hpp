@@ -150,7 +150,7 @@ concept _nothrow_relocatable_element = requires { requires noexcept(E{::std::dec
 // flattens it, the tuple protocol preserves it). Foreign structured types stay opaque atoms.
 template <typename T>
 static constexpr bool _is_valid_pack_element
-    = (::std::is_object_v<T> || ::std::is_reference_v<T>) && (not _some_copack<T>) && (not _some_pack<T>);
+    = (::std::is_object_v<T> || ::std::is_reference_v<T>) && (not _any_copack<T>) && (not _any_pack<T>);
 
 template <typename T> constexpr inline bool _spliceable_pack = false;
 template <typename... Tx>
