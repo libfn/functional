@@ -230,7 +230,7 @@ Together, `just`, `choice` and `expected<T, copack<>>` form the **identity clust
 
 ### Carriers of references
 
-`optional<T&>` and `just<T&>` hold an lvalue reference rather than a value: `optional<T&>` as C++26 specifies it, `just<T&>` as its always-engaged counterpart. Assignment rebinds, comparison compares the referents, and `value()` yields `T&` whatever the carrier's value category or constness; callbacks receive that same reference. As in the standard, there is no `expected<T&, E>` or `expected<T, E&>`.
+`optional<T&>` and `just<T&>` hold an lvalue reference rather than a value: `optional<T&>` as C++26 specifies it, `just<T&>` as its always-engaged counterpart. Assignment rebinds, comparison compares the referents, and `value()` yields `T&` whatever the carrier's value category or constness; callbacks receive that same reference. The reference in a carrier behaves as a pointer does, so `const` on the carrier does not reach the referent. As in the standard, there is no `expected<T&, E>` or `expected<T, E&>`.
 
 The referent is never a `pack` or a `copack`: how a reference to a product or a sum takes part in conjunction, disjunction and grading is unknown.
 
@@ -324,7 +324,7 @@ Evaluating a `copack` via `.apply()` passes the active alternative to the callba
 
 To explicitly lift a single scalar value into a single-alternative coproduct, use `copack{value}`; to store a **reference** to a value of type `T`, use `copack<T&>{value}`. When a `copack` contains *exactly one* alternative type, it is **singular**. It supports direct value extraction both via the index-less `get` and via the tuple protocol (including structured bindings). Direct `get` extraction is **not provided** for multi-alternative `copack` types because the active alternative is a run-time property, meaning a multi-alternative `get` would have no single static return type.
 
-An alternative may be an lvalue reference, so `copack_for<int&, long const&>` is a sum of borrowed locations. `T`, `T&` and `T const&` are distinct alternatives. A value selects among the alternatives of its own decayed type as overload resolution selects among functions taking each: for an lvalue `int x`, `copack_for<int&, int const&>{x}` binds `int&`, while `copack_for<int, int&>{x}` is ambiguous and rejected — `std::in_place_type<int&>` names the alternative instead. As with `optional<T&>`, assignment rebinds, and a binding to a temporary is refused: `copack<int const&>{42}` is ill-formed. The callback receives `T&`, or `T const&` from a `const` copack, whatever the copack's value category, as from a `pack`. A reference to a `pack` or a `copack` is not an alternative.
+An alternative may be an lvalue reference, so `copack_for<int&, long const&>` is a sum of borrowed locations. `T`, `T&` and `T const&` are distinct alternatives. A value selects among the alternatives of its own decayed type as overload resolution selects among functions taking each: for an lvalue `int x`, `copack_for<int&, int const&>{x}` binds `int&`, while `copack_for<int, int&>{x}` is ambiguous and rejected — `std::in_place_type<int&>` names the alternative instead. As with `optional<T&>`, assignment rebinds, and a binding to a temporary is refused: `copack<int const&>{42}` is ill-formed. The callback receives `T&`, or `T const&` from a `const` copack, whatever the copack's value category, as from a `pack`. `const` is transitive in a `pack` and a `copack`, where it is not in a carrier of a reference or in `std::tuple`: a `const` pack or copack of references is a read-only view of what it refers to. A `choice<T&>` is a `just` over a copack, so a `const` one hands its callback `T const&`. A reference to a `pack` or a `copack` is not an alternative.
 
 > [!WARNING]
 >
@@ -1049,9 +1049,9 @@ The `copack` normal form rests on a strict total order over types, and the defau
 The library respects C++ value mechanics:
 
 - Core operations are `constexpr`.
-- `const` is propagated.
+- `const` is propagated, and through a `pack` or a `copack` it reaches the referents of their reference elements and alternatives. A `just<T&>` or an `optional<T&>` hands out `T&` whatever its own constness.
 - The algebra's own types (`pack`, `copack`, `just`, and `choice`) are structural when their elements are, so a `constexpr` value of these types may be used as a template parameter.
-- Value categories (lvalue/rvalue) propagate strictly to callbacks.
+- Value categories (lvalue/rvalue) propagate strictly to callbacks, except that a referent is always handed over as an lvalue.
 - Reference collapsing rules apply to carriers and their payloads.
 - Immovable and move-only payloads are supported in place.
 - Reference-bearing `pack<T&...>`, `copack<T&...>`, `optional<T&>` and `just<T&>` are supported. `optional<T&>`, `just<T&>`, the reference alternatives of `copack` and `choice`, and the reference elements of `pack` — however constructed: by its braces (MSVC excepted), by `as_pack` with spelled element types, or by `append(std::in_place_type<T&>, ...)` — refuse to bind a reference to a temporary, or to an xvalue of the referent type, as C++26 `optional<T&>` does. Beyond that and the rvalue-owner rule of Section 13, lifetime management of non-owning references remains with the caller.
