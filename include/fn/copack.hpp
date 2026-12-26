@@ -647,7 +647,7 @@ struct copack<Ts...> {
    * @param v Value of one alternative
    */
   template <typename U, typename T = detail::_selected_alternative_t<U, Ts...>>
-  constexpr copack(U &&v) // NOSONAR cpp:S1709,S6458 implicit arm of the explicit pair; has_type excludes self
+  constexpr copack(U &&v) // NOSONAR cpp:S6458 has_type excludes self
       noexcept(detail::_nothrow_makeable<data_t, T, decltype(v)>)
     requires has_type<T> && (detail::_makeable<data_t, T, decltype(v)>) && (::std::is_convertible_v<decltype(v), T>)
       : data(detail::make_variadic_union<T, data_t>(FWD(v))), index(detail::type_index<T, Ts...>)
@@ -690,8 +690,7 @@ struct copack<Ts...> {
    * @param arg The narrower copack
    */
   template <typename... Tx>
-  constexpr copack(copack<Tx...> const &arg) // NOSONAR cpp:S1709 implicit widening by design
-      noexcept((... && detail::_nothrow_makeable<data_t, Tx, Tx const &>))
+  constexpr copack(copack<Tx...> const &arg) noexcept((... && detail::_nothrow_makeable<data_t, Tx, Tx const &>))
     requires detail::is_superset_of<copack, copack<Tx...>> && (not ::std::is_same_v<copack, copack<Tx...>>)
                  && (... && detail::_makeable<data_t, Tx, Tx const &>) && (sizeof...(Tx) > 0)
       : data(FWD(arg).template _invoke<data_t>([]<typename T>(::std::in_place_type_t<T>, auto &&v) -> data_t {
@@ -707,8 +706,7 @@ struct copack<Ts...> {
    * @brief Widening constructor from a copack over a subset of the alternatives
    */
   template <typename... Tx>
-  constexpr copack(copack<Tx...> &&arg) // NOSONAR cpp:S1709 implicit widening by design
-      noexcept((... && detail::_nothrow_makeable<data_t, Tx, Tx>))
+  constexpr copack(copack<Tx...> &&arg) noexcept((... && detail::_nothrow_makeable<data_t, Tx, Tx>))
     requires detail::is_superset_of<copack, copack<Tx...>> && (not ::std::is_same_v<copack, copack<Tx...>>)
                  && (... && detail::_makeable<data_t, Tx, Tx>) && (sizeof...(Tx) > 0)
       : data(FWD(arg).template _invoke<data_t>([]<typename T>(::std::in_place_type_t<T>, auto &&v) -> data_t {

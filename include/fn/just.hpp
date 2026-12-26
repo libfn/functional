@@ -179,9 +179,7 @@ template <typename T> struct just {
     requires((not some_just<::std::remove_cvref_t<U>>) || ::std::is_same_v<::std::remove_cvref_t<U>, T>)
             && (not detail::_some_in_place_type<::std::remove_cvref_t<U>>)
             && ::std::is_constructible_v<T, U &&> && ::std::is_convertible_v<U &&, T>
-  constexpr just(U &&v) // NOSONAR cpp:S1709 implicit arm of the explicit pair
-      noexcept(::std::is_nothrow_constructible_v<T, U &&>)
-      : v_(FWD(v))
+  constexpr just(U &&v) noexcept(::std::is_nothrow_constructible_v<T, U &&>) : v_(FWD(v))
   {
   }
 
@@ -1056,7 +1054,7 @@ template <typename... Ts> struct just<copack<Ts...>> {
    * @param v Value of one alternative
    */
   template <typename U, typename T = detail::_selected_alternative_t<U, Ts...>>
-  constexpr just(U &&v) // NOSONAR cpp:S1709,S6458 implicit arm of the explicit pair; has_type excludes self
+  constexpr just(U &&v) // NOSONAR cpp:S6458 has_type excludes self
       noexcept(::std::is_nothrow_constructible_v<value_type, ::std::in_place_type_t<T>, U &&>)
     requires has_type<T> && ::std::is_constructible_v<value_type, ::std::in_place_type_t<T>, U &&>
              && ::std::is_convertible_v<U &&, T>
@@ -1102,8 +1100,7 @@ template <typename... Ts> struct just<copack<Ts...>> {
    * @param v The copack to lift
    */
   template <typename... Tx>
-  constexpr just(copack<Tx...> const &v) // NOSONAR cpp:S1709 implicit widening by design
-      noexcept(::std::is_nothrow_constructible_v<value_type, copack<Tx...> const &>)
+  constexpr just(copack<Tx...> const &v) noexcept(::std::is_nothrow_constructible_v<value_type, copack<Tx...> const &>)
     requires detail::is_superset_of<value_type, copack<Tx...>>
              && ::std::is_constructible_v<value_type, copack<Tx...> const &>
       : v_(v)
@@ -1114,8 +1111,7 @@ template <typename... Ts> struct just<copack<Ts...>> {
    * @brief Widening constructor from a copack over a subset of the alternatives
    */
   template <typename... Tx>
-  constexpr just(copack<Tx...> &&v) // NOSONAR cpp:S1709 implicit widening by design
-      noexcept(::std::is_nothrow_constructible_v<value_type, copack<Tx...>>)
+  constexpr just(copack<Tx...> &&v) noexcept(::std::is_nothrow_constructible_v<value_type, copack<Tx...>>)
     requires detail::is_superset_of<value_type, copack<Tx...>> && ::std::is_constructible_v<value_type, copack<Tx...>>
       : v_(::std::move(v))
   {
@@ -1143,8 +1139,8 @@ template <typename... Ts> struct just<copack<Ts...>> {
    * @param other The narrower choice
    */
   template <typename... Tx>
-  constexpr just(just<copack<Tx...>> const &other) // NOSONAR cpp:S1709 implicit widening by design
-      noexcept(::std::is_nothrow_constructible_v<value_type, copack<Tx...> const &>)
+  constexpr just(just<copack<Tx...>> const &other) noexcept(
+      ::std::is_nothrow_constructible_v<value_type, copack<Tx...> const &>)
     requires(not ::std::is_same_v<value_type, copack<Tx...>>) && (not has_type<just<copack<Tx...>>>)
             && detail::is_superset_of<value_type, copack<Tx...>>
             && ::std::is_constructible_v<value_type, copack<Tx...> const &>
@@ -1156,8 +1152,7 @@ template <typename... Ts> struct just<copack<Ts...>> {
    * @brief Widening constructor from a choice over a subset of the alternatives
    */
   template <typename... Tx>
-  constexpr just(just<copack<Tx...>> &&other) // NOSONAR cpp:S1709 implicit widening by design
-      noexcept(::std::is_nothrow_constructible_v<value_type, copack<Tx...>>)
+  constexpr just(just<copack<Tx...>> &&other) noexcept(::std::is_nothrow_constructible_v<value_type, copack<Tx...>>)
     requires(not ::std::is_same_v<value_type, copack<Tx...>>) && (not has_type<just<copack<Tx...>>>)
             && detail::is_superset_of<value_type, copack<Tx...>> && ::std::is_constructible_v<value_type, copack<Tx...>>
       : v_(::std::move(other.v_))

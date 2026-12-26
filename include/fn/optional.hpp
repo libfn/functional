@@ -91,8 +91,7 @@ public:
   // iterator -> const_iterator, required by the container iterator requirements
   template <class U>
     requires ::std::is_same_v<U const, T>
-  constexpr _optional_iterator(_optional_iterator<U> const &other) noexcept // NOSONAR cpp:S1709 implicit per spec
-      : p_(other.p_)
+  constexpr _optional_iterator(_optional_iterator<U> const &other) noexcept : p_(other.p_)
   {
   }
 
@@ -567,7 +566,7 @@ public:
   /**
    * @brief Constructs the empty state
    */
-  constexpr optional(::std::nullopt_t) noexcept : _base(::std::nullopt) {} // NOSONAR cpp:S1709 implicit per spec
+  constexpr optional(::std::nullopt_t) noexcept : _base(::std::nullopt) {}
 
   /**
    * @brief Converting constructor from a compatible carrier
@@ -1146,7 +1145,7 @@ public:
   /**
    * @brief Constructs the empty state
    */
-  constexpr optional(::std::nullopt_t) noexcept : optional() {} // NOSONAR cpp:S1709 implicit per spec
+  constexpr optional(::std::nullopt_t) noexcept : optional() {}
   /**
    * @brief Copy constructor
    */
