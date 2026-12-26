@@ -145,3 +145,30 @@ void transform_not_invocable()
   (void)can_transform<fn::expected<int, Error>, int>;
 #endif
 }
+
+// A pack or a copack returned by value hands the references it holds to the result, which must
+// not be made from the value or the error of a temporary expected.
+void transform_reference_holding_result()
+{
+  // not a constant: MSVC reads a named arithmetic constant in `copack<int const &>{c}` as a prvalue
+  static int referent = 1;
+  constexpr auto alt = [](int const &i) { return fn::copack<int const &>{i}; };
+  constexpr auto elem = [](int const &i) { return fn::as_pack<int const &>(i); };
+  constexpr auto err = [](Error const &) { return fn::copack<int const &>{referent}; };
+  fn::expected<int, Error> o{1};
+
+  (void)o.transform(alt);
+#ifdef LIBFN_REJECT_transform_rvalue_reference_alternative_value_result
+  (void)std::move(o).transform(alt);
+#endif
+
+  (void)o.transform(elem);
+#ifdef LIBFN_REJECT_transform_rvalue_reference_element_value_result
+  (void)std::move(o).transform(elem);
+#endif
+
+  (void)o.transform_error(err);
+#ifdef LIBFN_REJECT_transform_error_rvalue_reference_alternative_value_result
+  (void)std::move(o).transform_error(err);
+#endif
+}

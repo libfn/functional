@@ -37,6 +37,33 @@ concept some_optional = detail::_some_optional<T>;
 
 namespace detail {
 
+// fn::optional stays a superset of std::optional. Over a plain value - neither of the algebra's own
+// shapes - a result of a shape the standard's optional has is kept, although an rvalue optional
+// lends by it: a reference from transform, an optional of a reference from and_then. Every other
+// result answers to the rule of the rest of the library (_admissible, in copack.hpp).
+template <typename T> constexpr inline bool _optional_plain = (not _some_pack<T>) && (not _some_copack<T>);
+
+template <typename T, typename Fn, typename V> constexpr inline bool _optional_admissible_map = _admissible_map<Fn, V>;
+template <typename T, typename Fn, typename V>
+  requires _optional_plain<T>
+constexpr inline bool _optional_admissible_map<T, Fn, V>
+    = ::std::is_lvalue_reference_v<typename _apply_result<Fn, V>::type> || _admissible_map<Fn, V>;
+
+template <typename R> constexpr inline bool _is_optional_of_reference = false;
+template <typename U> constexpr inline bool _is_optional_of_reference<::fn::optional<U &>> = true;
+
+template <typename T, typename Fn, typename V>
+constexpr inline bool _optional_admissible_bind = _admissible_bind<Fn, V>;
+template <typename T, typename Fn, typename V>
+  requires _optional_plain<T>
+constexpr inline bool _optional_admissible_bind<T, Fn, V>
+    = _is_optional_of_reference<::std::remove_cvref_t<typename _apply_result<Fn, V>::type>> || _admissible_bind<Fn, V>;
+
+// Packs and copacks are excluded as referents of optional<T&>: how a reference to a product or a
+// sum takes part in conjunction, disjunction and grading is an open question (issue #434).
+template <typename T>
+concept _optional_referent = (not _any_pack<T>) && (not _any_copack<T>);
+
 // [optional.iterators]: the implementation-defined iterator types for fn::optional. A
 // minimal wrapper over T* whose job is to keep pointer-ness out of optional interface.
 template <class T> class _optional_iterator {
@@ -64,8 +91,7 @@ public:
   // iterator -> const_iterator, required by the container iterator requirements
   template <class U>
     requires ::std::is_same_v<U const, T>
-  constexpr _optional_iterator(_optional_iterator<U> const &other) noexcept // NOSONAR cpp:S1709 implicit per spec
-      : p_(other.p_)
+  constexpr _optional_iterator(_optional_iterator<U> const &other) noexcept : p_(other.p_)
   {
   }
 
@@ -509,6 +535,7 @@ template <typename T> struct _optional_base : ::pfn::detail::_optional_base<T, o
  */
 template <typename T> class optional : private detail::_optional_base<T> { // NOSONAR cpp:S3624 base manages storage
   static_assert(::pfn::detail::_is_valid_optional<T>);
+  static_assert(not detail::_volatile_shape<T>, "a volatile pack or copack is not a payload");
   using _base = detail::_optional_base<T>;
   using _storage_t = typename _base::_storage_t;
 
@@ -539,7 +566,7 @@ public:
   /**
    * @brief Constructs the empty state
    */
-  constexpr optional(::std::nullopt_t) noexcept : _base(::std::nullopt) {} // NOSONAR cpp:S1709 implicit per spec
+  constexpr optional(::std::nullopt_t) noexcept : _base(::std::nullopt) {}
 
   /**
    * @brief Converting constructor from a compatible carrier
@@ -916,6 +943,11 @@ public:
       noexcept(noexcept(_base::_and_then(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_and_then(::std::move(*this), FWD(f)))
   {
+    // An owner that is an rvalue can give and cannot lend. Asserted in this body rather than in the
+    // engine: naming the engine in a declaration instantiates it to deduce the return type, which
+    // MSVC does for every overload, the unselected ones included.
+    static_assert(detail::_optional_admissible_bind<T, F, T &&>,
+                  "a result holding a reference must not be bound from an alternative which expires with the call");
     return _base::_and_then(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -930,6 +962,8 @@ public:
       noexcept(noexcept(_base::_and_then(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_and_then(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_optional_admissible_bind<T, F, T const &&>,
+                  "a result holding a reference must not be bound from an alternative which expires with the call");
     return _base::_and_then(::std::move(*this), FWD(f));
   }
 
@@ -982,6 +1016,8 @@ public:
   constexpr auto transform(F &&f) &&                                    //
       noexcept(noexcept(_base::_transform(::std::move(*this), FWD(f)))) // extension
   {
+    static_assert(detail::_optional_admissible_map<T, F, T &&>,
+                  "a result holding a reference must not be made from a value which expires with the call");
     return _base::_transform(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -994,6 +1030,8 @@ public:
   constexpr auto transform(F &&f) const &&                              //
       noexcept(noexcept(_base::_transform(::std::move(*this), FWD(f)))) // extension
   {
+    static_assert(detail::_optional_admissible_map<T, F, T const &&>,
+                  "a result holding a reference must not be made from a value which expires with the call");
     return _base::_transform(::std::move(*this), FWD(f));
   }
 
@@ -1070,7 +1108,8 @@ template <class T> optional(T) -> optional<T>;
  *
  * As `std::optional<T&>` is specified for C++26 - the one carrier that holds a raw reference.
  * Lifetime responsibility for the referent stays with the caller. The extensions mirror
- * `optional<T>`'s, the callable always receiving a plain `T&`.
+ * `optional<T>`'s, the callable always receiving a plain `T&`. The referent cannot be a `pack` or
+ * a `copack`.
  *
  * @tparam T Referent type
  */
@@ -1080,6 +1119,7 @@ template <class T> optional(T) -> optional<T>;
 // there is only ever one overload of each (no ref-qualifier/const overload set).
 template <class T> class optional<T &> : private detail::_optional_base<T &> {
   static_assert(::pfn::detail::_is_valid_optional<T>);
+  static_assert(detail::_optional_referent<T>);
   using _base = detail::_optional_base<T &>;
 
   // Allow sibling _optional_base instantiations to downcast into the private base.
@@ -1105,7 +1145,7 @@ public:
   /**
    * @brief Constructs the empty state
    */
-  constexpr optional(::std::nullopt_t) noexcept : optional() {} // NOSONAR cpp:S1709 implicit per spec
+  constexpr optional(::std::nullopt_t) noexcept : optional() {}
   /**
    * @brief Copy constructor
    */

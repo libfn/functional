@@ -26,6 +26,46 @@ template <::std::size_t I, typename T> struct _element {
   T v; // NOSONAR cpp:S6226 MSVC ignores the attribute
 };
 
+// A reference element refuses a binding to a temporary, an xvalue of the referent type included, as
+// optional<T&> does. The pack stays an aggregate - a base of an aggregate need not be one - so its
+// braces still initialize every other element in place; only this element's initializer goes
+// through a constructor, where the refusal is a deleted overload rather than a missing one.
+// A reference to a function is left to the aggregate holder above: it binds only a function
+// lvalue, never a temporary, and there the element's type resolves an overload set, which the
+// deduction below cannot.
+//
+// MSVC is left to the aggregate holder as well, and so refuses nothing. Where brace elision reaches
+// a base which has a constructor, it reads a named arithmetic or enumeration constant as a prvalue:
+// `pack<int const &>{c}` for a `constexpr int c` selects the deleted overload below, and nothing
+// tells that reading from a real temporary.
+#if defined(_MSC_VER) && not defined(__clang__)
+constexpr inline bool _element_refuses_temporary = false;
+#else
+constexpr inline bool _element_refuses_temporary = true;
+#endif
+
+template <::std::size_t I, typename T>
+  requires ::std::is_object_v<T> && _element_refuses_temporary
+struct _element<I, T &> {
+  T &v;
+
+  // Copy-initialization, as aggregate initialization of a reference member performs
+  static constexpr auto _bind(T &r) noexcept -> T & { return r; }
+
+  template <typename U>
+    requires(not ::std::is_same_v<::std::remove_cvref_t<U>, _element>)
+            && ::std::is_convertible_v<U, T &> && (not ::pfn::reference_converts_from_temporary_v<T &, U>)
+  constexpr _element(U &&u) noexcept(::std::is_nothrow_convertible_v<U, T &>) // NOLINT(google-explicit-constructor)
+      : v(_bind(FWD(u)))
+  {
+  }
+
+  template <typename U>
+    requires(not ::std::is_same_v<::std::remove_cvref_t<U>, _element>)
+                && ::std::is_convertible_v<U, T &> && ::pfn::reference_converts_from_temporary_v<T &, U>
+  constexpr _element(U &&) = delete; // NOLINT(google-explicit-constructor)
+};
+
 // Whether initializing an element binds a reference to a temporary, which would dangle at once.
 // An rvalue argument is asked as the non-reference type a forwarding parameter deduces for it, so
 // an xvalue is refused alongside a prvalue, as optional<T&> refuses both.
@@ -110,7 +150,7 @@ concept _nothrow_relocatable_element = requires { requires noexcept(E{::std::dec
 // flattens it, the tuple protocol preserves it). Foreign structured types stay opaque atoms.
 template <typename T>
 static constexpr bool _is_valid_pack_element
-    = (::std::is_object_v<T> || ::std::is_reference_v<T>) && (not _some_copack<T>) && (not _some_pack<T>);
+    = (::std::is_object_v<T> || ::std::is_reference_v<T>) && (not _any_copack<T>) && (not _any_pack<T>);
 
 template <typename T> constexpr inline bool _spliceable_pack = false;
 template <typename... Tx>

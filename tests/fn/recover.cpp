@@ -336,6 +336,21 @@ TEST_CASE("recover constraints", "[recover][constraints]")
                                      return i;
                                    }) &,
                                    ref_t &>);
+
+  // Where the value side holds a reference, a reference result is made from an lvalue's error only:
+  // the error of an rvalue expected expires with the call
+  using alt_t = fn::expected<fn::copack<int const &>, Error>;
+  constexpr auto into_error = [](Error const &) -> int const & {
+    static int i = 1;
+    return i;
+  };
+  static_assert(applicable_recover<decltype(into_error) &, alt_t &>);
+  static_assert(applicable_recover<decltype(into_error) &, alt_t const &>);
+  static_assert(not applicable_recover<decltype(into_error) &, alt_t>);
+  static_assert(not applicable_recover<decltype(into_error) &, alt_t const>);
+  // an owning value side copies the result, whatever the operand's category
+  static_assert(applicable_recover<decltype(into_error) &, fn::expected<int, Error>>);
+  static_assert(applicable_recover<decltype(into_error) &, fn::expected<fn::copack<int>, Error>>);
   SUCCEED();
 }
 

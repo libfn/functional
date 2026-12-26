@@ -35,6 +35,8 @@ concept applicable_filter //
           ::fn::apply(FWD(on_err), FWD(v).value())
         } -> ::std::convertible_to<typename ::std::remove_cvref_t<V>::error_type>;
         requires detail::_relocatable<V> && detail::_relocatable_value<V>;
+        // An owner that is an rvalue can give and cannot lend
+        requires detail::_admissible_into<typename ::std::remove_cvref_t<V>::error_type, Err, decltype(FWD(v).value())>;
       }) || (some_expected_void<V> && requires(Pred &&pred, Err &&on_err, V &&v) {
         { ::fn::apply(FWD(pred)) } -> convertible_to_bool;
         { ::fn::apply(FWD(on_err)) } -> ::std::convertible_to<typename ::std::remove_cvref_t<V>::error_type>;
@@ -48,7 +50,9 @@ concept applicable_filter //
  * @brief Filter the value of the monadic type using a predicate and an error handler
  *
  * When used on `fn::expected`, this operation takes both a predicate and an error handler.
- * However, when used on `fn::optional`, this operation only takes a predicate.
+ * However, when used on `fn::optional`, this operation only takes a predicate. Where the error
+ * type holds a reference, an error handler's result which lends is refused from an rvalue
+ * `expected` which owns its value: the value expires with the call.
  *
  * Use through the `fn::filter` nielbloid.
  */

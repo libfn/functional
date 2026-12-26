@@ -68,12 +68,14 @@ concept applicable_and_then //
                                             decltype(FWD(v).value())>::type;
         requires same_kind<V, typename detail::_and_then_dispatch<typename ::std::remove_cvref_t<V>::error_type, Fn,
                                                                   decltype(FWD(v).value())>::type>;
+        requires detail::_admissible_bind<Fn, decltype(FWD(v).value())>;
       }) || (some_expected_non_void<V> //
          && some_copack<typename ::std::remove_cvref_t<V>::error_type> && requires(V &&v) {
         typename detail::_and_then_dispatch<typename ::std::remove_cvref_t<V>::error_type, Fn,
                                             decltype(FWD(v).value())>::type;
         requires some_expected<typename detail::_and_then_dispatch<typename ::std::remove_cvref_t<V>::error_type, Fn,
                                                                    decltype(FWD(v).value())>::type>;
+        requires detail::_admissible_bind<Fn, decltype(FWD(v).value())>;
       }) || (some_expected_void<V> && requires(Fn &&fn) {
         {
           ::fn::apply(FWD(fn))
@@ -86,12 +88,15 @@ concept applicable_and_then //
       }) || (some_optional<V> && requires(V &&v) {
         typename detail::_optional_and_then_dispatch<Fn, decltype(FWD(v).value())>::type;
         requires same_kind<V, typename detail::_optional_and_then_dispatch<Fn, decltype(FWD(v).value())>::type>;
+        requires detail::_optional_admissible_bind<typename ::std::remove_cvref_t<V>::value_type, Fn,
+                                                   decltype(FWD(v).value())>;
       }) || (some_just<V> && (not ::std::is_void_v<typename ::std::remove_cvref_t<V>::value_type>) && requires(V &&v) {
         // asked of the assert-free trait, never the member: over a copack payload a divergent
         // branch set must answer false here, where naming the member would trip select's
         // convergence assert. Any just is the same kind.
         typename detail::_and_then_result<Fn, decltype(FWD(v).value())>::type;
         requires same_kind<V, typename detail::_and_then_result<Fn, decltype(FWD(v).value())>::type>;
+        requires detail::_admissible_bind<Fn, decltype(FWD(v).value())>;
       }) || (some_just<V> && ::std::is_void_v<typename ::std::remove_cvref_t<V>::value_type> && requires {
         typename detail::_and_then_result<Fn>::type;
         requires same_kind<V, typename detail::_and_then_result<Fn>::type>;
@@ -117,11 +122,13 @@ concept applicable_and_then_across //
             requires some_identity<typename detail::_and_then_result<Fn, decltype(FWD(v).value())>::type>
                          || some_optional<typename detail::_and_then_result<Fn, decltype(FWD(v).value())>::type>
                          || some_expected<typename detail::_and_then_result<Fn, decltype(FWD(v).value())>::type>;
+            requires detail::_admissible_bind<Fn, decltype(FWD(v).value())>;
           }) || (some_expected_non_void<V> && requires(V &&v) {
             typename detail::_and_then_result<Fn, decltype(FWD(v).value())>::type;
             requires some_identity<typename detail::_and_then_result<Fn, decltype(FWD(v).value())>::type>
                          || some_optional<typename detail::_and_then_result<Fn, decltype(FWD(v).value())>::type>;
             requires not some_expected<typename detail::_and_then_result<Fn, decltype(FWD(v).value())>::type>;
+            requires detail::_admissible_bind<Fn, decltype(FWD(v).value())>;
           }) || (some_expected_void<V> && requires {
             typename detail::_and_then_result<Fn>::type;
             requires some_identity<typename detail::_and_then_result<Fn>::type>

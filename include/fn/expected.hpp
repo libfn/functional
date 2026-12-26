@@ -993,6 +993,7 @@ template <typename T, typename E> struct _expected_base : ::pfn::detail::_expect
  * @tparam Err Error type; a `copack` makes the carrier graded
  */
 template <typename T, typename Err> class expected : private detail::_expected_base<T, Err> {
+  static_assert(not detail::_volatile_shape<T>, "a volatile pack or copack is not a payload");
   using _base = detail::_expected_base<T, Err>;
   using _storage_t = typename _base::_storage_t;
 
@@ -1463,6 +1464,11 @@ public:
       noexcept(noexcept(_base::_and_then(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_and_then(::std::move(*this), FWD(f)))
   {
+    // An owner that is an rvalue can give and cannot lend. Asserted in this body rather than in the
+    // engine: naming the engine in a declaration instantiates it to deduce the return type, which
+    // MSVC does for every overload, the unselected ones included.
+    static_assert(detail::_admissible_bind<F, T &&>,
+                  "a result holding a reference must not be bound from a value which expires with the call");
     return _base::_and_then(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -1477,6 +1483,8 @@ public:
       noexcept(noexcept(_base::_and_then(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_and_then(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_admissible_bind<F, T const &&>,
+                  "a result holding a reference must not be bound from a value which expires with the call");
     return _base::_and_then(::std::move(*this), FWD(f));
   }
 
@@ -1506,6 +1514,8 @@ public:
       noexcept(noexcept(_base::_or_else(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_or_else(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_admissible_bind<F, Err &&>,
+                  "a result holding a reference must not be bound from an error which expires with the call");
     return _base::_or_else(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -1520,6 +1530,8 @@ public:
       noexcept(noexcept(_base::_or_else(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_or_else(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_admissible_bind<F, Err const &&>,
+                  "a result holding a reference must not be bound from an error which expires with the call");
     return _base::_or_else(::std::move(*this), FWD(f));
   }
 
@@ -1546,6 +1558,8 @@ public:
       noexcept(noexcept(_base::_transform(::std::move(*this), FWD(f)))) // extension
     requires ::std::is_constructible_v<Err, Err &&>
   {
+    static_assert(detail::_admissible_map<F, T &&>,
+                  "a result holding a reference must not be made from a value which expires with the call");
     return _base::_transform(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -1560,6 +1574,8 @@ public:
       noexcept(noexcept(_base::_transform(::std::move(*this), FWD(f)))) // extension
     requires ::std::is_constructible_v<Err, Err const &&>
   {
+    static_assert(detail::_admissible_map<F, T const &&>,
+                  "a result holding a reference must not be made from a value which expires with the call");
     return _base::_transform(::std::move(*this), FWD(f));
   }
 
@@ -1586,6 +1602,8 @@ public:
       noexcept(noexcept(_base::_transform_error(::std::move(*this), FWD(f)))) // extension
     requires ::std::is_constructible_v<T, T &&>
   {
+    static_assert(detail::_admissible_map<F, Err &&>,
+                  "a result holding a reference must not be made from an error which expires with the call");
     return _base::_transform_error(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -1600,6 +1618,8 @@ public:
       noexcept(noexcept(_base::_transform_error(::std::move(*this), FWD(f)))) // extension
     requires ::std::is_constructible_v<T, T const &&>
   {
+    static_assert(detail::_admissible_map<F, Err const &&>,
+                  "a result holding a reference must not be made from an error which expires with the call");
     return _base::_transform_error(::std::move(*this), FWD(f));
   }
 
@@ -2168,6 +2188,8 @@ public:
       noexcept(noexcept(_base::_or_else(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_or_else(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_admissible_bind<F, Err &&>,
+                  "a result holding a reference must not be bound from an error which expires with the call");
     return _base::_or_else(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -2182,6 +2204,8 @@ public:
       noexcept(noexcept(_base::_or_else(::std::move(*this), FWD(f)))) // extension
       -> decltype(_base::_or_else(::std::move(*this), FWD(f)))
   {
+    static_assert(detail::_admissible_bind<F, Err const &&>,
+                  "a result holding a reference must not be bound from an error which expires with the call");
     return _base::_or_else(::std::move(*this), FWD(f));
   }
 
@@ -2245,6 +2269,8 @@ public:
   constexpr auto transform_error(F &&f) &&                                    //
       noexcept(noexcept(_base::_transform_error(::std::move(*this), FWD(f)))) // extension
   {
+    static_assert(detail::_admissible_map<F, Err &&>,
+                  "a result holding a reference must not be made from an error which expires with the call");
     return _base::_transform_error(::std::move(*this), FWD(f));
   }
   template <class F>
@@ -2257,6 +2283,8 @@ public:
   constexpr auto transform_error(F &&f) const &&                              //
       noexcept(noexcept(_base::_transform_error(::std::move(*this), FWD(f)))) // extension
   {
+    static_assert(detail::_admissible_map<F, Err const &&>,
+                  "a result holding a reference must not be made from an error which expires with the call");
     return _base::_transform_error(::std::move(*this), FWD(f));
   }
 

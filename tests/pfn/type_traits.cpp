@@ -18,8 +18,8 @@ namespace subject = pfn;
 
 #include <type_traits>
 
-// The standard's answer for a class source whose conversion creates the temporary, which the
-// emulation does not see: expected wherever the answer comes from the builtin.
+// Whether the answer comes from the compiler's builtin. Where it comes from the emulation, a direct
+// binding which the library cannot see is reported as a temporary, and those expectations differ.
 #if defined(PFN_TEST_VALIDATION)
 constexpr bool exact = true;
 #elif defined(_MSC_VER) && not defined(__clang__)
@@ -42,13 +42,17 @@ struct ByValue {
 struct ByRef {
   operator int const &() const; // NOLINT(google-explicit-constructor)
 };
-// Ambiguous only for a target reference to volatile, which a library check would have to ask
+// Ambiguous only for a target reference to volatile, which the emulation asks
 struct Ambiguous {
   operator int const &() const;    // NOLINT(google-explicit-constructor)
   operator int volatile &() const; // NOLINT(google-explicit-constructor)
 };
 struct RvalueOnly {
   operator int const &() &&; // NOLINT(google-explicit-constructor)
+};
+// Binds directly, to the xvalue its conversion returns; no reference to const volatile binds that
+struct XvalueOnly {
+  operator int &&(); // NOLINT(google-explicit-constructor)
 };
 struct Explicit {
   explicit operator int() const;
@@ -88,7 +92,7 @@ TEST_CASE("reference_constructs_from_temporary", "[type_traits][polyfill][refere
 
     SECTION("conversion function")
     {
-      static_assert(reference_constructs_from_temporary_v<int const &, ByValue> == exact);
+      static_assert(reference_constructs_from_temporary_v<int const &, ByValue>);
       SUCCEED();
     }
   }
@@ -148,8 +152,9 @@ TEST_CASE("reference_constructs_from_temporary", "[type_traits][polyfill][refere
     SECTION("conversion function")
     {
       static_assert(not reference_constructs_from_temporary_v<int const &, ByRef &>);
-      static_assert(not reference_constructs_from_temporary_v<int const &, Ambiguous &>);
-      static_assert(reference_constructs_from_temporary_v<int const &, ByValue &> == exact);
+      static_assert(reference_constructs_from_temporary_v<int const &, Ambiguous &> == not exact);
+      static_assert(reference_constructs_from_temporary_v<int const &, ByValue &>);
+      static_assert(reference_constructs_from_temporary_v<int const &, XvalueOnly &> == not exact);
       SUCCEED();
     }
 
@@ -158,7 +163,7 @@ TEST_CASE("reference_constructs_from_temporary", "[type_traits][polyfill][refere
       // Compilers disagree whether direct-initialization of a reference considers an explicit
       // conversion function; wherever it does, the binding is to a temporary.
       static_assert(reference_constructs_from_temporary_v<int const &, Explicit &>
-                    == (exact && std::is_constructible_v<int const &, Explicit &>));
+                    == std::is_constructible_v<int const &, Explicit &>);
       SUCCEED();
     }
   }
@@ -167,7 +172,10 @@ TEST_CASE("reference_constructs_from_temporary", "[type_traits][polyfill][refere
   {
     static_assert(not reference_constructs_from_temporary_v<int &, int>);
     static_assert(not reference_constructs_from_temporary_v<int &, long &>);
-    static_assert(not reference_constructs_from_temporary_v<Derived const &, Base>);
+    // gcc direct-initializes a Derived from a Base, as an aggregate; its builtin does not report
+    // the temporary which the reference then binds to, and the emulation does
+    static_assert(reference_constructs_from_temporary_v<Derived const &, Base>
+                  == (not exact && std::is_constructible_v<Derived const &, Base>));
     SUCCEED();
   }
 
@@ -220,7 +228,7 @@ TEST_CASE("reference_converts_from_temporary", "[type_traits][polyfill][referenc
 
     SECTION("conversion function")
     {
-      static_assert(reference_converts_from_temporary_v<int const &, ByValue> == exact);
+      static_assert(reference_converts_from_temporary_v<int const &, ByValue>);
       SUCCEED();
     }
   }
@@ -280,8 +288,9 @@ TEST_CASE("reference_converts_from_temporary", "[type_traits][polyfill][referenc
     SECTION("conversion function")
     {
       static_assert(not reference_converts_from_temporary_v<int const &, ByRef &>);
-      static_assert(not reference_converts_from_temporary_v<int const &, Ambiguous &>);
-      static_assert(reference_converts_from_temporary_v<int const &, ByValue &> == exact);
+      static_assert(reference_converts_from_temporary_v<int const &, Ambiguous &> == not exact);
+      static_assert(reference_converts_from_temporary_v<int const &, ByValue &>);
+      static_assert(reference_converts_from_temporary_v<int const &, XvalueOnly &> == not exact);
       SUCCEED();
     }
 
@@ -389,13 +398,15 @@ TEST_CASE("is_nothrow_invocable_r", "[type_traits][polyfill][is_nothrow_invocabl
 
 namespace {
 // The emulation answers for the public traits only where the compiler lacks the builtin; naming it
-// directly runs it on every compiler. Its one deliberate divergence from the standard is the miss
-// marked below: never a temporary reported where none is created.
+// directly runs it on every compiler. It errs towards reporting a temporary: its deliberate
+// divergences from the standard are the reports marked below, and never a temporary missed where
+// the library could have seen the binding was not direct.
+template <typename T, typename U> constexpr bool constructs = pfn::detail::_emulated_from_temporary<T, U, false>::value;
+template <typename T, typename U> constexpr bool converts = pfn::detail::_emulated_from_temporary<T, U, true>::value;
 template <typename T, typename U>
 constexpr bool emulated = [] {
-  constexpr bool constructs = pfn::detail::_emulated_from_temporary<T, U, false>::value;
-  static_assert(constructs == pfn::detail::_emulated_from_temporary<T, U, true>::value);
-  return constructs;
+  static_assert(constructs<T, U> == converts<T, U>);
+  return constructs<T, U>;
 }();
 } // namespace
 
@@ -412,7 +423,7 @@ TEST_CASE("reference_from_temporary emulation", "[type_traits][polyfill][emulati
     static_assert(emulated<Base const &, Base>);
     static_assert(emulated<Base const &, Derived>);
     static_assert(emulated<Base &&, Derived>);
-    static_assert(not emulated<int const &, ByValue>); // the standard's answer is true
+    static_assert(emulated<int const &, ByValue>);
     SUCCEED();
   }
 
@@ -436,8 +447,9 @@ TEST_CASE("reference_from_temporary emulation", "[type_traits][polyfill][emulati
     static_assert(emulated<int const &, double const &>);
     static_assert(not emulated<Base const &, Derived &>);
     static_assert(not emulated<int const &, ByRef &>);
-    static_assert(not emulated<int const &, Ambiguous &>);
-    static_assert(not emulated<int const &, ByValue &>); // the standard's answer is true
+    static_assert(emulated<int const &, ByValue &>);
+    static_assert(emulated<int const &, Ambiguous &>);  // the standard's answer is false
+    static_assert(emulated<int const &, XvalueOnly &>); // the standard's answer is false
     SUCCEED();
   }
 
@@ -445,17 +457,27 @@ TEST_CASE("reference_from_temporary emulation", "[type_traits][polyfill][emulati
   {
     static_assert(not emulated<int &, int>);
     static_assert(not emulated<int &, long &>);
-    static_assert(not emulated<Derived const &, Base>);
+    static_assert(not converts<Derived const &, Base>);
+    // ... unless the compiler direct-initializes a Derived from a Base, as an aggregate: the
+    // reference then binds to that temporary
+    static_assert(constructs<Derived const &, Base> == std::is_constructible_v<Derived const &, Base>);
     SUCCEED();
   }
 
   SECTION("reference to array")
   {
-    static_assert(not emulated<int const(&)[2], int[2]>); // the standard's answer is true
-    static_assert(not emulated<int (&&)[2], int[2]>);     // the standard's answer is true
-    static_assert(not emulated<int const(&)[2], long>);
-    static_assert(not emulated<int const(&)[2], short &>);
-    static_assert(not emulated<int const(&)[2], int volatile>);
+    // an array glvalue binds directly
+    static_assert(not emulated<int const(&)[2], int (&)[2]>);
+    static_assert(not emulated<int const(&)[2], int (&&)[2]>);
+    // anything else goes through a temporary array, wherever it binds at all: compilers disagree
+    // on which of these bindings are possible, and on whether direct-initialization makes more
+    static_assert(converts<int const(&)[2], int[2]> == std::is_convertible_v<int[2], int const(&)[2]>);
+    static_assert(constructs<int const(&)[2], int[2]> == std::is_constructible_v<int const(&)[2], int[2]>);
+    static_assert(converts<int (&&)[2], int[2]> == std::is_convertible_v<int[2], int (&&)[2]>);
+    static_assert(constructs<int (&&)[2], int[2]> == std::is_constructible_v<int (&&)[2], int[2]>);
+    static_assert(converts<int const(&)[2], long> == std::is_convertible_v<long, int const(&)[2]>);
+    static_assert(constructs<int const(&)[2], long> == std::is_constructible_v<int const(&)[2], long>);
+    static_assert(constructs<int const(&)[2], short &> == std::is_constructible_v<int const(&)[2], short &>);
     SUCCEED();
   }
 

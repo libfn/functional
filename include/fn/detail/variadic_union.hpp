@@ -160,7 +160,7 @@ template <typename T> struct _ref_holder final {
   template <typename U>
     requires(not ::std::is_same_v<::std::remove_cvref_t<U>, _ref_holder>)
             && ::std::is_convertible_v<U, T &> && (not ::pfn::reference_converts_from_temporary_v<T &, U>)
-  constexpr _ref_holder(U &&u) // NOSONAR cpp:S1709,S6458 binds as a reference does; excludes self
+  constexpr _ref_holder(U &&u) // NOSONAR cpp:S6458 excludes self
       noexcept(::std::is_nothrow_convertible_v<U, T &>)
       : p(_bind(FWD(u)))
   {
