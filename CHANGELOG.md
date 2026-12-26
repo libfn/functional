@@ -2,6 +2,31 @@
 
 Design history of libfn, newest first. The living documents — [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/) — describe only the present state of the design; when a decision makes an earlier idea obsolete, this file is where the transition is recorded and explained.
 
+## `just` monadic members never fall back to another cv/ref overload — 26 December 2026
+
+`just<T>::transform` and `and_then` take the shape `choice`'s took on 24 October: unconstrained cv/ref overloads with body-deduced returns, asserting what they require. A callback which does not accept the payload in the operand's own cv/ref category makes the call ill-formed, including in a `requires`-expression. Before, the rvalue overloads dropped out of overload resolution and the `const &` overload took the call, handing the callback an lvalue into a temporary operand, so a lifetime-careful callback refusing rvalues could return a reference which dangled. Pipeline `transform` asks `fn::applicable_transform`, which now answers for a `just` from the payload rather than by probing the member.
+
+Reject tests in `tests/fn/reject/just_monadic.cpp` cover each fallback the members used to take, and the reference-result and result-type rejections which a `requires`-expression could not observe while the members answered as viable.
+
+## `optional<T&>` refuses pack and copack referents — 26 December 2026
+
+`fn::optional<T&>` no longer accepts a `pack` or `copack` referent, matching `just<T&>`. `fn::optional<copack<Ts...>&>` dispatched on its referent's active alternative, and `fn::optional<pack<Ts...>&>` expanded its referent's fields. How a reference to a product or a sum takes part in conjunction, disjunction and grading is unknown, so both are refused; issue #434 discusses the copack case. `pfn::optional<T&>` does not reject them, but `fn` and `pfn` types are not meant to be used together.
+
+## `just` holds lvalue references — 26 December 2026
+
+`just<T&>` now supports lvalue-reference payloads (issue #417), providing an always-engaged counterpart to `optional<T&>`. Referents must be object types other than arrays, in-place type tags, packs, or copacks. Rvalue-reference payloads remain unsupported, as in `optional` and `pack`.
+
+`just<T&>` follows `optional<T&>`: copy assignment and `emplace` rebind, comparisons compare the referents, and `value_type` is `T`. `value()` returns `T&` regardless of the carrier's value category or constness. Callable operations use that same reference, expanding tuple-like referents as `fn::apply` does. `apply_type` tags the payload with `std::in_place_type<T&>`.
+
+There is no default constructor. For an `int x`, `just{x}` still deduces `just<int>`; the explicit type tag in `just(std::in_place_type<int&>, x)` instead deduces `just<int&>`. As for `optional<T&>`, construction and `emplace` refuse a binding to a temporary, an xvalue of the referent type included: `just<int const&>{42}` does not compile.
+
+Composition follows these rules:
+
+- A `transform` callback returning a supported lvalue reference `U&` produces `just<U&>`, referring to the returned object. An rvalue owning `just` rejects such a result: it may refer into the payload, which expires with the carrier. `optional<T>` accepts it, as the standard specifies; `just` deliberately diverges.
+- Member and pipeline `and_then` accept callbacks returning `just<U&>`. When every branch of a choice returns the same `just<U&>` type, the result retains that type. Otherwise a `just<U&>` branch joins as the reference alternative `U&`, as an `optional<U&>` branch joins an optional: `{just<int&>, just<long>}` joins to `choice_for<int&, long>`, and `{just<int&>, just<int>}` to `choice_for<int, int&>`.
+- The products and sums that `&` and `|` build keep the reference, as they do for `optional<T&>`: `just<int&> & just<double>` is `just<pack<int&, double>>`, `just<int&> | just<int>` is `choice_for<int, int&>`, and `just<void>{} & just<int&>{x}` is `just<pack<int&>>`.
+- Copack references remain unsupported. `just<copack<Ts...>&>` would dispatch on the referent's active alternative, introducing control flow based on state the carrier does not own. Issue #434 discusses the tradeoffs and open questions. `transform` also rejects copack-reference results.
+
 ## The temporary-detection emulation errs towards refusal — 20 December 2026
 
 Where the compiler lacks the builtins behind `pfn::reference_constructs_from_temporary` and `pfn::reference_converts_from_temporary` (GCC 12, MSVC before Visual Studio 2026 18.6), the library emulates them. The emulation reported a temporary only where one was certain, and so missed two: one created by a class's conversion function returning by value, and one bound by a reference to an array. Everything which asks the traits accepted such a binding there and left the reference dangling: `optional<T&>`, `just<T&>`, the reference alternatives of `copack` and `choice`, the reference elements of `pack`, and `pfn::invoke_r`. Compilers with the builtins refused the same code, so an upgrade broke the build over a bug which had been live all along.
@@ -58,31 +83,6 @@ The CMake targets and Conan recipe used to define `_HAS_CXX23` to suppress the g
 The macro also enabled C++23 code throughout the standard library while the compiler still targeted C++20. With MSVC 19.52, including `pfn/optional.hpp` pulled in `<charconv>` through `<format>` and failed to compile. C++20 callers can now resolve the ambiguity by [qualifying `unexpected` or importing it locally](README.md#msvc-compatibility-note).
 
 CMake now accepts `VALIDATE_CXX23=ON` with MSVC 19.52 or later.
-
-## `just` monadic members never fall back to another cv/ref overload — 31 October 2026
-
-`just<T>::transform` and `and_then` take the shape `choice`'s took on 24 October: unconstrained cv/ref overloads with body-deduced returns, asserting what they require. A callback which does not accept the payload in the operand's own cv/ref category makes the call ill-formed, including in a `requires`-expression. Before, the rvalue overloads dropped out of overload resolution and the `const &` overload took the call, handing the callback an lvalue into a temporary operand, so a lifetime-careful callback refusing rvalues could return a reference which dangled. Pipeline `transform` asks `fn::applicable_transform`, which now answers for a `just` from the payload rather than by probing the member.
-
-Reject tests in `tests/fn/reject/just_monadic.cpp` cover each fallback the members used to take, and the reference-result and result-type rejections which a `requires`-expression could not observe while the members answered as viable.
-
-## `optional<T&>` refuses pack and copack referents — 31 October 2026
-
-`fn::optional<T&>` no longer accepts a `pack` or `copack` referent, matching `just<T&>`. `fn::optional<copack<Ts...>&>` dispatched on its referent's active alternative, and `fn::optional<pack<Ts...>&>` expanded its referent's fields. How a reference to a product or a sum takes part in conjunction, disjunction and grading is unknown, so both are refused; issue #434 discusses the copack case. `pfn::optional<T&>` does not reject them, but `fn` and `pfn` types are not meant to be used together.
-
-## `just` holds lvalue references — 31 October 2026
-
-`just<T&>` now supports lvalue-reference payloads (issue #417), providing an always-engaged counterpart to `optional<T&>`. Referents must be object types other than arrays, in-place type tags, packs, or copacks. Rvalue-reference payloads remain unsupported, as in `optional` and `pack`.
-
-`just<T&>` follows `optional<T&>`: copy assignment and `emplace` rebind, comparisons compare the referents, and `value_type` is `T`. `value()` returns `T&` regardless of the carrier's value category or constness. Callable operations use that same reference, expanding tuple-like referents as `fn::apply` does. `apply_type` tags the payload with `std::in_place_type<T&>`.
-
-There is no default constructor. For an `int x`, `just{x}` still deduces `just<int>`; the explicit type tag in `just(std::in_place_type<int&>, x)` instead deduces `just<int&>`. As for `optional<T&>`, construction and `emplace` refuse a binding to a temporary, an xvalue of the referent type included: `just<int const&>{42}` does not compile.
-
-Composition follows these rules:
-
-- A `transform` callback returning a supported lvalue reference `U&` produces `just<U&>`, referring to the returned object. An rvalue owning `just` rejects such a result: it may refer into the payload, which expires with the carrier. `optional<T>` accepts it, as the standard specifies; `just` deliberately diverges.
-- Member and pipeline `and_then` accept callbacks returning `just<U&>`. When every branch of a choice returns the same `just<U&>` type, the result retains that type. Otherwise a `just<U&>` branch joins as the reference alternative `U&`, as an `optional<U&>` branch joins an optional: `{just<int&>, just<long>}` joins to `choice_for<int&, long>`, and `{just<int&>, just<int>}` to `choice_for<int, int&>`.
-- The products and sums that `&` and `|` build keep the reference, as they do for `optional<T&>`: `just<int&> & just<double>` is `just<pack<int&, double>>`, `just<int&> | just<int>` is `choice_for<int, int&>`, and `just<void>{} & just<int&>{x}` is `just<pack<int&>>`.
-- Copack references remain unsupported. `just<copack<Ts...>&>` would dispatch on the referent's active alternative, introducing control flow based on state the carrier does not own. Issue #434 discusses the tradeoffs and open questions. `transform` also rejects copack-reference results.
 
 ## `as_copack` and `as_choice` are deprecated — 25 October 2026
 
