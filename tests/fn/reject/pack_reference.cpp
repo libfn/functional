@@ -22,7 +22,7 @@ void bind_temporary()
   (void)fn::pack<int const &>{std::move(x)};
 #endif
 
-  // the conversion widens, since braces refuse a narrowing one whatever the holder
+  // use a widening conversion because braces alone reject narrowing
   (void)fn::pack<long const &>{l};
 #ifdef LIBFN_REJECT_bind_converted
   (void)fn::pack<long const &>{x};

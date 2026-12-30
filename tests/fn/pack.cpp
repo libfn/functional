@@ -153,7 +153,7 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
     // a pack of references is initialized by the same braces, and stays structural
     static_assert(std::is_aggregate_v<pack<int const &>>);
     static_assert(std::is_trivially_copyable_v<pack<int &, long const &>>);
-    // not a constant: MSVC can read a named arithmetic constant in `pack<int const &>{c}` as a prvalue
+    // MSVC can read a named constant as a prvalue in pack braces
     static int g = 1;
     static_assert(&fn::get<0>(pack<int const &, int>{g, 2}) == &g);
     static_assert(braced<pack<int const &>, int &>);
@@ -168,7 +168,7 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
     // a temporary is refused: a prvalue, an xvalue, or the result of a conversion
     static_assert(not braced<pack<int const &>, int>);
     static_assert(not braced<pack<int const &>, int &&>);
-    // the conversion widens, since braces refuse a narrowing one whatever the holder
+    // use a widening conversion because braces alone reject narrowing
     static_assert(braced<pack<long const &>, long &>);
     static_assert(not braced<pack<long const &>, int &>);
     static_assert(not braced<pack<int &>, int const &>); // would drop const
@@ -188,7 +188,6 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
       return pack<int const &, Pinned>{y, make()}.apply([](int const &r, Pinned const &v) { return r + v.i; });
     }() == 8);
 #if not defined(_MSC_VER) || defined(__clang__) // MSVC can read a named constant as a prvalue
-    // a named constant is an lvalue: it binds, beside a value element and at block scope too
     static constexpr int c = 1;
     enum class Color { red, green };
     static constexpr Color e = Color::green;
@@ -243,7 +242,7 @@ TEST_CASE("pack", "[pack]")
 
   using T = pack<int, int const, int &, int const &>;
   int val1 = 15;
-  int val2 = 92; // not a constant, which MSVC can read as a prvalue
+  int val2 = 92; // MSVC can read a named constant as a prvalue here
   T v{3, 14, val1, val2};
   CHECK(v.size == 4);
   static_assert(pack_check<T, decltype(([](auto &&...) {}))>);            // generic call
@@ -364,7 +363,7 @@ TEST_CASE("pack", "[pack]")
   static_assert(not can_as_pack_spelled<pack<int const &, long>, int, long>);
   static_assert(can_as_pack_spelled<pack<int const &, long>, int &, int>);
   static_assert(can_as_pack_spelled<pack<int>, long &>);
-  // a named constant is an lvalue like any other
+  // as_pack binds named constants even on MSVC
   static constexpr int constant = 5;
   enum class Color { red, green };
   static constexpr Color color = Color::green;

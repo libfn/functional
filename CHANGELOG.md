@@ -2,15 +2,15 @@
 
 Design history of libfn, newest first. The living documents — [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/) — describe only the present state of the design; when a decision makes an earlier idea obsolete, this file is where the transition is recorded and explained.
 
-## MSVC refuses a temporary for a `pack` reference element — 30 December 2026
+## `pack` reference elements refuse temporaries on MSVC — 30 December 2026
 
-`pack<int const&>{42}` no longer compiles with MSVC, as it does not with GCC and Clang. The entry of 19 December excepted MSVC, whose `pack` braces went on binding a reference element to a temporary, and left the element dangling in a returned pack (#463).
+MSVC now rejects `pack<int const&>{42}`, as GCC and Clang already did. The MSVC exception of 19 December let this compile, leaving a dangling reference in a returned `pack` (#463).
 
-The exception was there because MSVC can read a named arithmetic or enumeration constant as a prvalue where brace elision reaches a base which has a constructor. That is still so, and MSVC can now refuse `pack<T const&>{c}` for a `constexpr T c` of such a type, although it is valid; whether it does depends on the form of the initialization and on the compiler version. `as_pack<T const&>(c)` binds the constant with every compiler. GCC and Clang are unaffected.
+The exception existed because MSVC can read a named arithmetic or enumeration constant as a prvalue when brace elision reaches a base with a constructor. For such a `constexpr T c`, MSVC can now refuse a valid `pack<T const&>{c}` depending on the form of initialization and the compiler version. `as_pack<T const&>(c)` binds `c` on all compilers. GCC and Clang are unaffected.
 
-Refusing valid code is the lesser fault. What MSVC accepts is meant to be a subset of what a conforming compiler accepts, so that code written with MSVC keeps compiling elsewhere, and with an MSVC which reads the constant correctly. The exception broke that, by accepting `pack<int const&>{42}` with MSVC only.
+Refusing valid code on MSVC is the lesser fault because code MSVC accepts should also compile with conforming compilers and with MSVC versions that read `c` correctly.
 
-The reject tests in `tests/fn/reject/pack_reference.cpp` are built with MSVC too.
+The MSVC test suite now includes `tests/fn/reject/pack_reference.cpp`.
 
 ## `just` monadic members never fall back to another cv/ref overload — 26 December 2026
 

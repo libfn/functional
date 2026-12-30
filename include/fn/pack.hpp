@@ -36,7 +36,7 @@ concept some_pack = detail::_some_pack<T>;
  * referenced data. A reference element refuses a binding to a temporary, as `optional<T&>` does;
  * the binding is judged by `pfn::reference_converts_from_temporary`, inheriting its emulation
  * where the compiler lacks the builtin. MSVC can also refuse `pack<T const &>{c}` for a
- * `constexpr T c` of an arithmetic or enumeration type; `as_pack<T const &>(c)` binds it. `pack<>`
+ * `constexpr T c` of arithmetic or enumeration type. `as_pack<T const &>(c)` binds `c`. `pack<>`
  * is the nullary product, the algebra's unit: a value that exists and holds nothing, where the
  * uninhabited `copack<>` is the zero. A structural type when its elements are, so a constexpr pack
  * can be used as a template parameter.
