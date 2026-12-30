@@ -2,6 +2,16 @@
 
 Design history of libfn, newest first. The living documents — [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/) — describe only the present state of the design; when a decision makes an earlier idea obsolete, this file is where the transition is recorded and explained.
 
+## MSVC refuses a temporary for a `pack` reference element — 30 December 2026
+
+`pack<int const&>{42}` no longer compiles with MSVC, as it does not with GCC and Clang. The entry of 19 December excepted MSVC, whose `pack` braces went on binding a reference element to a temporary, and left the element dangling in a returned pack (#463).
+
+The exception was there because MSVC reads a named arithmetic or enumeration constant as a prvalue where brace elision reaches a base which has a constructor. That is still so, and with MSVC `pack<int const&>{c}` for a `constexpr int c` is now refused as well, although it is valid. `as_pack<int const&>(c)` binds the constant with every compiler.
+
+Refusing valid code is the lesser fault. What MSVC accepts is meant to be a subset of what a conforming compiler accepts, so that code written with MSVC keeps compiling elsewhere, and with an MSVC which reads the constant correctly. The exception broke that, by accepting `pack<int const&>{42}` with MSVC only.
+
+The reject tests in `tests/fn/reject/pack_reference.cpp` are built with MSVC too.
+
 ## `just` monadic members never fall back to another cv/ref overload — 26 December 2026
 
 `just<T>::transform` and `and_then` take the shape `choice`'s took on 24 October: unconstrained cv/ref overloads with body-deduced returns, asserting what they require. A callback which does not accept the payload in the operand's own cv/ref category makes the call ill-formed, including in a `requires`-expression. Before, the rvalue overloads dropped out of overload resolution and the `const &` overload took the call, handing the callback an lvalue into a temporary operand, so a lifetime-careful callback refusing rvalues could return a reference which dangled. Pipeline `transform` asks `fn::applicable_transform`, which now answers for a `just` from the payload rather than by probing the member.
