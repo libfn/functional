@@ -2,6 +2,16 @@
 
 Design history of libfn, newest first. The living documents — [README.md](README.md), [CONTRIBUTING.md](CONTRIBUTING.md), [docs/](docs/) — describe only the present state of the design; when a decision makes an earlier idea obsolete, this file is where the transition is recorded and explained.
 
+## `pack` reference elements refuse temporaries on MSVC — 30 December 2026
+
+MSVC now rejects `pack<int const&>{42}`, as GCC and Clang already did. The MSVC exception of 19 December let this compile, leaving a dangling reference in a returned `pack` (#463).
+
+The exception existed because MSVC can read a named arithmetic or enumeration constant as a prvalue when brace elision reaches a base with a constructor. For such a `constexpr T c`, MSVC can now refuse a valid `pack<T const&>{c}` depending on the form of initialization and the compiler version. `as_pack<T const&>(c)` binds `c` on all compilers. GCC and Clang are unaffected.
+
+Refusing valid code on MSVC is the lesser fault because code MSVC accepts should also compile with conforming compilers and with MSVC versions that read `c` correctly.
+
+The MSVC test suite now includes `tests/fn/reject/pack_reference.cpp`.
+
 ## `just` monadic members never fall back to another cv/ref overload — 26 December 2026
 
 `just<T>::transform` and `and_then` take the shape `choice`'s took on 24 October: unconstrained cv/ref overloads with body-deduced returns, asserting what they require. A callback which does not accept the payload in the operand's own cv/ref category makes the call ill-formed, including in a `requires`-expression. Before, the rvalue overloads dropped out of overload resolution and the `const &` overload took the call, handing the callback an lvalue into a temporary operand, so a lifetime-careful callback refusing rvalues could return a reference which dangled. Pipeline `transform` asks `fn::applicable_transform`, which now answers for a `just` from the payload rather than by probing the member.

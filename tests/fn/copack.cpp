@@ -152,6 +152,7 @@ concept has_tuple_size = requires { std::tuple_size<T>::value; };
 constexpr int nttp_referent = 3;
 constexpr int nttp_referent_twin = 3;
 int nttp_mutable_referent = 3;
+int nttp_mutable_referent_twin = 3;
 struct NttpSubobjects final {
   int x;
   int y;
@@ -1626,12 +1627,20 @@ TEST_CASE("copack basic functionality tests", "[copack]")
 
     // a reference element of a pack alternative is compared by its referent, too
     using P = copack<pack<int const &>>;
-    constexpr P x{pack<int const &>{nttp_referent}};
-    constexpr P y{pack<int const &>{nttp_referent}};
-    constexpr P z{pack<int const &>{nttp_referent_twin}};
+    constexpr P x{pack<int const &>{nttp_mutable_referent}};
+    constexpr P y{pack<int const &>{nttp_mutable_referent}};
+    constexpr P z{pack<int const &>{nttp_mutable_referent_twin}};
     static_assert(std::is_same_v<some_copack_nttp<x>, some_copack_nttp<y>>);
     static_assert(not std::is_same_v<some_copack_nttp<x>, some_copack_nttp<z>>);
     CHECK(read_nttp<x>() == 3.0);
+#if not defined(_MSC_VER) || defined(__clang__) // MSVC can read a named constant as a prvalue here
+    constexpr P xc{pack<int const &>{nttp_referent}};
+    constexpr P yc{pack<int const &>{nttp_referent}};
+    constexpr P zc{pack<int const &>{nttp_referent_twin}};
+    static_assert(std::is_same_v<some_copack_nttp<xc>, some_copack_nttp<yc>>);
+    static_assert(not std::is_same_v<some_copack_nttp<xc>, some_copack_nttp<zc>>);
+    CHECK(read_nttp<xc>() == 3.0);
+#endif
   }
 }
 
