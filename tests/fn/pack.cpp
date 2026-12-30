@@ -154,7 +154,8 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
     // a pack of references is initialized by the same braces, and stays structural
     static_assert(std::is_aggregate_v<pack<int const &>>);
     static_assert(std::is_trivially_copyable_v<pack<int &, long const &>>);
-    static constexpr int g = 1;
+    // not a constant: MSVC reads a named arithmetic constant in `pack<int const &>{c}` as a prvalue
+    static int g = 1;
     static_assert(&fn::get<0>(pack<int const &, int>{g, 2}) == &g);
     static_assert(braced<pack<int const &>, int &>);
     static_assert(braced<pack<int const &>, int const &>);
@@ -182,8 +183,10 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
     pack<int &, Pinned> p{x, make()};
     CHECK(&fn::get<0>(p) == &x);
     CHECK(fn::get<1>(p).i == 7);
-    static_assert(pack<int const &, Pinned>{g, make()}.apply([](int const &r, Pinned const &v) { return r + v.i; })
-                  == 8);
+    static_assert([make] {
+      int y = 1;
+      return pack<int const &, Pinned>{y, make()}.apply([](int const &r, Pinned const &v) { return r + v.i; });
+    }() == 8);
   }
 
   SECTION("special members follow the elements")
@@ -223,7 +226,7 @@ TEST_CASE("pack", "[pack]")
 
   using T = pack<int, int const, int &, int const &>;
   int val1 = 15;
-  int const val2 = 92;
+  int val2 = 92; // not a constant, which MSVC reads as a prvalue
   T v{3, 14, val1, val2};
   CHECK(v.size == 4);
   static_assert(pack_check<T, decltype(([](auto &&...) {}))>);            // generic call
