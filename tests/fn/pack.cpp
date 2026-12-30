@@ -153,7 +153,7 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
     // a pack of references is initialized by the same braces, and stays structural
     static_assert(std::is_aggregate_v<pack<int const &>>);
     static_assert(std::is_trivially_copyable_v<pack<int &, long const &>>);
-    // not a constant: MSVC reads a named arithmetic constant in `pack<int const &>{c}` as a prvalue
+    // not a constant: MSVC can read a named arithmetic constant in `pack<int const &>{c}` as a prvalue
     static int g = 1;
     static_assert(&fn::get<0>(pack<int const &, int>{g, 2}) == &g);
     static_assert(braced<pack<int const &>, int &>);
@@ -168,7 +168,9 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
     // a temporary is refused: a prvalue, an xvalue, or the result of a conversion
     static_assert(not braced<pack<int const &>, int>);
     static_assert(not braced<pack<int const &>, int &&>);
-    static_assert(not braced<pack<int const &>, long &>);
+    // the conversion widens, since braces refuse a narrowing one whatever the holder
+    static_assert(braced<pack<long const &>, long &>);
+    static_assert(not braced<pack<long const &>, int &>);
     static_assert(not braced<pack<int &>, int const &>); // would drop const
     // a value element beside it is still initialized in place
     struct Pinned final {
@@ -185,6 +187,23 @@ TEST_CASE("design: an aggregate, at every layer", "[pack][design]")
       int y = 1;
       return pack<int const &, Pinned>{y, make()}.apply([](int const &r, Pinned const &v) { return r + v.i; });
     }() == 8);
+#if not defined(_MSC_VER) || defined(__clang__) // MSVC can read a named constant as a prvalue
+    // a named constant is an lvalue: it binds, beside a value element and at block scope too
+    static constexpr int c = 1;
+    enum class Color { red, green };
+    static constexpr Color e = Color::green;
+    static_assert(&fn::get<0>(pack<int const &>{c}) == &c);
+    static_assert(&fn::get<0>(pack<Color const &>{e}) == &e);
+    static_assert(pack<int const &, Pinned>{c, make()}.apply([](int const &r, Pinned const &v) { return r + v.i; })
+                  == 8);
+    constexpr auto block_scope = [] {
+      int const local = 2;
+      pack<int, int const &> const q{3, local};
+      return &fn::get<1>(q) == &local;
+    };
+    static_assert(block_scope());
+    CHECK(block_scope());
+#endif
   }
 
   SECTION("special members follow the elements")
@@ -224,7 +243,7 @@ TEST_CASE("pack", "[pack]")
 
   using T = pack<int, int const, int &, int const &>;
   int val1 = 15;
-  int val2 = 92; // not a constant, which MSVC reads as a prvalue
+  int val2 = 92; // not a constant, which MSVC can read as a prvalue
   T v{3, 14, val1, val2};
   CHECK(v.size == 4);
   static_assert(pack_check<T, decltype(([](auto &&...) {}))>);            // generic call
@@ -351,11 +370,15 @@ TEST_CASE("pack", "[pack]")
   static constexpr Color color = Color::green;
   static_assert(&fn::get<0>(fn::as_pack<int const &>(constant)) == &constant);
   static_assert(&fn::get<0>(fn::as_pack<Color const &>(color)) == &color);
-  int const local = 6;
-  CHECK(fn::as_pack<int const &, Color const &, int const &>(constant, color, local)
-            .apply([&local](int const &i, Color const &c, int const &j) {
-              return &i == &constant && &c == &color && &j == &local;
-            }));
+  constexpr auto named_constants = [] {
+    int const local = 6;
+    return fn::as_pack<int const &, Color const &, int const &>(constant, color, local)
+        .apply([&local](int const &i, Color const &c, int const &j) {
+          return &i == &constant && &c == &color && &j == &local;
+        });
+  };
+  static_assert(named_constants());
+  CHECK(named_constants());
   // a reference element binds by implicit conversion, as a parameter of its named type would: an
   // explicit conversion function is never chosen, and noexcept follows the implicit one
   static_assert(can_as_pack_spelled<pack<int const &>, implicit_and_explicit &>);

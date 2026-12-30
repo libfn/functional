@@ -1626,7 +1626,7 @@ TEST_CASE("copack basic functionality tests", "[copack]")
     static_assert(std::is_same_v<some_copack_nttp<v>, some_copack_nttp<w>>);
 
     // a reference element of a pack alternative is compared by its referent, too; the referents are
-    // not constants, since MSVC reads a named one in `pack<int const &>{c}` as a prvalue
+    // not constants, since MSVC can read a named one in `pack<int const &>{c}` as a prvalue
     using P = copack<pack<int const &>>;
     constexpr P x{pack<int const &>{nttp_mutable_referent}};
     constexpr P y{pack<int const &>{nttp_mutable_referent}};
@@ -1634,6 +1634,14 @@ TEST_CASE("copack basic functionality tests", "[copack]")
     static_assert(std::is_same_v<some_copack_nttp<x>, some_copack_nttp<y>>);
     static_assert(not std::is_same_v<some_copack_nttp<x>, some_copack_nttp<z>>);
     CHECK(read_nttp<x>() == 3.0);
+#if not defined(_MSC_VER) || defined(__clang__)
+    constexpr P xc{pack<int const &>{nttp_referent}};
+    constexpr P yc{pack<int const &>{nttp_referent}};
+    constexpr P zc{pack<int const &>{nttp_referent_twin}};
+    static_assert(std::is_same_v<some_copack_nttp<xc>, some_copack_nttp<yc>>);
+    static_assert(not std::is_same_v<some_copack_nttp<xc>, some_copack_nttp<zc>>);
+    CHECK(read_nttp<xc>() == 3.0);
+#endif
   }
 }
 
