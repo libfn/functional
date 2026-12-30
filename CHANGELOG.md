@@ -6,7 +6,7 @@ Design history of libfn, newest first. The living documents — [README.md](READ
 
 `pack<int const&>{42}` no longer compiles with MSVC, as it does not with GCC and Clang. The entry of 19 December excepted MSVC, whose `pack` braces went on binding a reference element to a temporary, and left the element dangling in a returned pack (#463).
 
-The exception was there because MSVC reads a named arithmetic or enumeration constant as a prvalue where brace elision reaches a base which has a constructor. That is still so, and with MSVC `pack<int const&>{c}` for a `constexpr int c` is now refused as well, although it is valid. `as_pack<int const&>(c)` binds the constant with every compiler.
+The exception was there because MSVC can read a named arithmetic or enumeration constant as a prvalue where brace elision reaches a base which has a constructor. That is still so, and MSVC can now refuse `pack<T const&>{c}` for a `constexpr T c` of such a type, although it is valid; whether it does depends on the form of the initialization and on the compiler version. `as_pack<T const&>(c)` binds the constant with every compiler. GCC and Clang are unaffected.
 
 Refusing valid code is the lesser fault. What MSVC accepts is meant to be a subset of what a conforming compiler accepts, so that code written with MSVC keeps compiling elsewhere, and with an MSVC which reads the constant correctly. The exception broke that, by accepting `pack<int const&>{42}` with MSVC only.
 

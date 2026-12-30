@@ -34,11 +34,10 @@ template <::std::size_t I, typename T> struct _element {
 // lvalue, never a temporary, and there the element's type resolves an overload set, which the
 // deduction below cannot.
 //
-// MSVC also refuses some valid code. Where brace elision reaches a base which has a constructor, it
-// reads a named arithmetic or enumeration constant as a prvalue: `pack<int const &>{c}` for a
-// `constexpr int c` selects the deleted overload below, and nothing tells that reading from a real
-// temporary. `as_pack<int const &>(c)` binds it.
-
+// MSVC can also refuse valid code. Where brace elision reaches a base which has a constructor, it
+// can read a named arithmetic or enumeration constant as a prvalue: `pack<T const &>{c}` for a
+// `constexpr T c` then selects the deleted overload below, and nothing tells that reading from a
+// real temporary. `as_pack<T const &>(c)` binds it.
 template <::std::size_t I, typename T>
   requires ::std::is_object_v<T>
 struct _element<I, T &> {
